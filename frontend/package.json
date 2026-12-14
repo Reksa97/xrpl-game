@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:testnet": "XRPL_TESTNET=1 vitest run tests/integration tests/server.test.js tests/xrpl.test.js tests/xrpl-nft-api.test.js",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:basic": "node tests/basic-test.js"

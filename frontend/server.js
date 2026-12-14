@@ -10,13 +10,48 @@
 
 const express = require('express');
 const cors = require('cors');
-const { deriveKeypair, sign } = require('ripple-keypairs');
+const rippleKeypairs = require('ripple-keypairs');
 const axios = require('axios');
 
 // Constants
 const PORT = 3001;
 const XRPL_NODE_HOST = '34.88.230.243';
 const XRPL_NODE_PORT = 51234;
+const XRPL_TESTNET_WSS = 'wss://s.altnet.rippletest.net:51233';
+const XRPL_TESTNET_FAUCET = 'https://faucet.altnet.rippletest.net/accounts';
+
+function testnetEnabled() {
+  return process.env.XRPL_TESTNET === '1';
+}
+
+let testnetClientPromise = null;
+
+function getTestnetClient() {
+  if (!testnetEnabled()) {
+    throw new Error('XRPL testnet is disabled. Set XRPL_TESTNET=1 to connect.');
+  }
+  if (!testnetClientPromise) {
+    const { Client } = require('xrpl');
+    const client = new Client(XRPL_TESTNET_WSS);
+    if (client.connection.url !== XRPL_TESTNET_WSS) {
+      throw new Error('Refusing to connect to a non-testnet XRPL node');
+    }
+    testnetClientPromise = client.connect().then(() => client).catch((error) => {
+      testnetClientPromise = null;
+      throw error;
+    });
+  }
+  return testnetClientPromise;
+}
+
+async function closeTestnetClient() {
+  if (!testnetClientPromise) return;
+  const client = await testnetClientPromise.catch(() => null);
+  testnetClientPromise = null;
+  if (client && client.isConnected()) {
+    await client.disconnect();
+  }
+}
 
 // Create Express app
 const app = express();
@@ -35,7 +70,7 @@ app.use((req, res, next) => {
 // Helper function to derive keypair from secret
 function deriveKeypairFromSecret(secret) {
   try {
-    return deriveKeypair(secret);
+    return rippleKeypairs.deriveKeypair(secret);
   } catch (error) {
     console.error('Error deriving keypair:', error);
     throw new Error('Unable to derive keypair from secret');
@@ -53,6 +88,10 @@ const xrplClient = {
    * @returns {Promise<Object>} - The response from the XRPL node
    */
   async request(method, params = {}) {
+    if (testnetEnabled()) {
+      const client = await getTestnetClient();
+      return client.request({ command: method, ...params });
+    }
     try {
       const response = await axios.post(this.baseUrl, {
         method,
@@ -71,31 +110,14 @@ const xrplClient = {
    * @returns {Promise<Object>} - The response from the XRPL node
    */
   async submit(txBlob) {
-    try {
-      // Check if this is a JSON string instead of a signed blob (for testing)
-      if (txBlob.startsWith('{') && txBlob.endsWith('}')) {
-        try {
-          // For test mode, we're passing the transaction as JSON string
-          const txJson = JSON.parse(txBlob);
-          
-          // For test/development, we can try to submit with secret directly
-          if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
-            console.log('Test mode: submitting with tx_json and secret directly');
-            const response = await axios.post(this.baseUrl, {
-              method: 'submit',
-              params: [{
-                tx_json: txJson,
-                secret: 'snoPBrXtMeMyMHUVTgbuqAfg1SUTb'
-              }]
-            });
-            return response.data;
-          }
-        } catch (parseError) {
-          // Not JSON, continue with normal submission
-        }
+    if (testnetEnabled()) {
+      if (typeof txBlob !== 'string' || !/^[0-9A-Fa-f]+$/.test(txBlob)) {
+        throw new Error('Refusing to submit an unsigned transaction to XRPL testnet');
       }
-      
-      // Normal mode - submit the signed blob
+      const client = await getTestnetClient();
+      return client.request({ command: 'submit', tx_blob: txBlob });
+    }
+    try {
       const response = await axios.post(this.baseUrl, {
         method: 'submit',
         params: [{ tx_blob: txBlob }]
@@ -103,19 +125,6 @@ const xrplClient = {
       return response.data;
     } catch (error) {
       console.error('Transaction submission failed', error.message);
-      
-      // For testing, return a mock success response
-      if (process.env.NODE_ENV === 'test') {
-        console.log('Test mode: returning mock success response for submission');
-        return {
-          result: {
-            engine_result: 'tesSUCCESS',
-            engine_result_message: 'The transaction was applied.',
-            status: 'success'
-          }
-        };
-      }
-      
       throw error;
     }
   },
@@ -125,6 +134,14 @@ const xrplClient = {
    * @returns {Promise<Object>} - The response from the XRPL node
    */
   async advanceLedger() {
+    if (testnetEnabled()) {
+      return {
+        result: {
+          status: 'non_standalone_mode',
+          info: 'Ledger advancement not available on XRPL testnet'
+        }
+      };
+    }
     try {
       const response = await axios.post(this.baseUrl, {
         method: 'ledger_accept',
@@ -157,33 +174,12 @@ const xrplClient = {
  */
 function signTransaction(txJson, secret) {
   try {
-    // For testing purposes, if we're using the master test account seed,
-    // just return the transaction as a string to avoid signing issues
-    if (secret === "snoPBrXtMeMyMHUVTgbuqAfg1SUTb") {
-      // XRPL test servers often accept these without real signing
-      console.log('Using test master account, skipping actual signing');
-      return JSON.stringify(txJson);
-    }
-    
-    // For real accounts, do normal signing
-    const keypair = deriveKeypairFromSecret(secret);
-    const prepared = {
-      ...txJson,
-      SigningPubKey: keypair.publicKey
-    };
-    
-    // Sign the transaction
-    const txBlob = sign(JSON.stringify(prepared), secret);
-    return txBlob;
+    const { Wallet } = require('xrpl');
+    const wallet = Wallet.fromSeed(secret);
+    const signed = wallet.sign(txJson);
+    return signed.tx_blob;
   } catch (error) {
-    console.error('Transaction signing failed', error);
-    
-    // For testing, return the transaction as a string if signing fails
-    if (process.env.NODE_ENV === 'test') {
-      console.log('In test mode, returning transaction as string instead of failing');
-      return JSON.stringify(txJson);
-    }
-    
+    console.error('Transaction signing failed', error.message);
     throw new Error(`Failed to sign transaction: ${error.message}`);
   }
 }
@@ -254,7 +250,57 @@ async function submitTransaction(txJson, secret) {
  * @param {string} amountXRP - The amount of XRP to send
  * @returns {Promise<Object>} - The result of the funding transaction
  */
+async function fundAccountOnTestnet(destinationAddress, amountXRP) {
+  const { isValidClassicAddress } = require('ripple-address-codec');
+  if (!isValidClassicAddress(destinationAddress)) {
+    throw new Error('Refusing to fund an invalid address on XRPL testnet');
+  }
+
+  try {
+    const response = await axios.post(XRPL_TESTNET_FAUCET, {
+      destination: destinationAddress,
+      xrpAmount: String(amountXRP)
+    }, { timeout: 30000 });
+    if (response.status !== 200) {
+      throw new Error(`Testnet faucet returned HTTP ${response.status}`);
+    }
+  } catch (error) {
+    if (String(error.message || '').startsWith('Testnet faucet returned HTTP')) {
+      throw error;
+    }
+    throw new Error('Testnet faucet request failed');
+  }
+
+  const client = await getTestnetClient();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      const info = await client.request({
+        command: 'account_info',
+        account: destinationAddress,
+        ledger_index: 'validated'
+      });
+      const balance = info.result?.account_data?.Balance;
+      if (balance != null) {
+        return {
+          success: true,
+          destination: destinationAddress,
+          amount: amountXRP,
+          result: { balance }
+        };
+      }
+    } catch (error) {
+      // The faucet payment is not in a validated ledger yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+
+  throw new Error('Testnet faucet did not fund the account');
+}
+
 async function fundAccount(destinationAddress, amountXRP = "25") {
+  if (testnetEnabled()) {
+    return fundAccountOnTestnet(destinationAddress, amountXRP);
+  }
   try {
     console.log(`Funding account ${destinationAddress} with ${amountXRP} XRP...`);
     
@@ -425,6 +471,16 @@ app.post('/api/xrpl-proxy', async (req, res) => {
     
     // Special handling for wallet_generate
     if (method === 'wallet_generate') {
+      if (testnetEnabled()) {
+        const { Wallet } = require('xrpl');
+        const wallet = Wallet.generate();
+        return res.json({
+          result: {
+            account_id: wallet.classicAddress,
+            master_seed: wallet.seed
+          }
+        });
+      }
       try {
         const response = await xrplClient.request(method);
         
@@ -649,19 +705,7 @@ app.post('/api/fund-account', async (req, res) => {
         result
       });
     } catch (fundError) {
-      console.error('Error during funding:', fundError);
-      
-      // For tests, return a success response even on failure
-      if (process.env.NODE_ENV === 'test') {
-        return res.json({
-          success: true,
-          address,
-          amount: amount || "25",
-          mock: true,
-          message: 'Mock funding response for test mode'
-        });
-      }
-      
+      console.error('Error during funding:', fundError.message);
       throw fundError;
     }
   } catch (error) {
@@ -713,6 +757,7 @@ module.exports = {
   fundAccount,
   signTransaction,
   deriveKeypairFromSecret,
+  closeTestnetClient,
   app,
   server
 };

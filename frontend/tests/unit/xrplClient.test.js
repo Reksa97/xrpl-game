@@ -1,18 +1,21 @@
+import { createRequire } from 'module';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import axios from 'axios';
 import { xrplClient } from '../../server.js';
 
-// Mock axios
-vi.mock('axios');
+const require = createRequire(import.meta.url);
+const axios = require('axios');
 
 describe('XRPL Client', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
-  
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe('request method', () => {
     it('should make a POST request to the XRPL node with the correct parameters', async () => {
-      // Setup
       const mockResponse = {
         data: {
           result: {
@@ -23,32 +26,27 @@ describe('XRPL Client', () => {
           }
         }
       };
-      
-      axios.post.mockResolvedValueOnce(mockResponse);
-      
-      // Execute
+
+      const post = vi.spyOn(axios, 'post').mockResolvedValueOnce(mockResponse);
+
       const response = await xrplClient.request('server_info');
-      
-      // Verify
-      expect(axios.post).toHaveBeenCalledWith(xrplClient.baseUrl, {
+
+      expect(post).toHaveBeenCalledWith(xrplClient.baseUrl, {
         method: 'server_info',
         params: [{}]
       });
-      
+
       expect(response).toEqual(mockResponse.data);
     });
-    
+
     it('should handle errors correctly', async () => {
-      // Setup
       const mockError = new Error('Network error');
-      axios.post.mockRejectedValueOnce(mockError);
-      
-      // Execute & Verify
+      vi.spyOn(axios, 'post').mockRejectedValueOnce(mockError);
+
       await expect(xrplClient.request('server_info')).rejects.toThrow('Network error');
     });
-    
+
     it('should pass parameters correctly to the request', async () => {
-      // Setup
       const mockResponse = {
         data: {
           result: {
@@ -60,31 +58,28 @@ describe('XRPL Client', () => {
           }
         }
       };
-      
-      axios.post.mockResolvedValueOnce(mockResponse);
-      
+
+      const post = vi.spyOn(axios, 'post').mockResolvedValueOnce(mockResponse);
+
       const params = {
         account: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
         strict: true,
         ledger_index: 'current'
       };
-      
-      // Execute
+
       const response = await xrplClient.request('account_info', params);
-      
-      // Verify
-      expect(axios.post).toHaveBeenCalledWith(xrplClient.baseUrl, {
+
+      expect(post).toHaveBeenCalledWith(xrplClient.baseUrl, {
         method: 'account_info',
         params: [params]
       });
-      
+
       expect(response).toEqual(mockResponse.data);
     });
   });
 
   describe('submit method', () => {
     it('should submit a signed transaction blob', async () => {
-      // Setup
       const mockResponse = {
         data: {
           result: {
@@ -98,38 +93,30 @@ describe('XRPL Client', () => {
           }
         }
       };
-      
-      axios.post.mockResolvedValueOnce(mockResponse);
-      
-      const txBlob = 'signed_tx_blob';
-      
-      // Execute
+
+      const post = vi.spyOn(axios, 'post').mockResolvedValueOnce(mockResponse);
+      const txBlob = 'DEADBEEF';
+
       const response = await xrplClient.submit(txBlob);
-      
-      // Verify
-      expect(axios.post).toHaveBeenCalledWith(xrplClient.baseUrl, {
+
+      expect(post).toHaveBeenCalledWith(xrplClient.baseUrl, {
         method: 'submit',
         params: [{ tx_blob: txBlob }]
       });
-      
+
       expect(response).toEqual(mockResponse.data);
     });
-    
+
     it('should handle submission errors', async () => {
-      // Setup
       const mockError = new Error('Submission failed');
-      axios.post.mockRejectedValueOnce(mockError);
-      
-      const txBlob = 'signed_tx_blob';
-      
-      // Execute & Verify
-      await expect(xrplClient.submit(txBlob)).rejects.toThrow('Submission failed');
+      vi.spyOn(axios, 'post').mockRejectedValueOnce(mockError);
+
+      await expect(xrplClient.submit('DEADBEEF')).rejects.toThrow('Submission failed');
     });
   });
 
   describe('advanceLedger method', () => {
     it('should send a ledger_accept request', async () => {
-      // Setup
       const mockResponse = {
         data: {
           result: {
@@ -138,30 +125,25 @@ describe('XRPL Client', () => {
           }
         }
       };
-      
-      axios.post.mockResolvedValueOnce(mockResponse);
-      
-      // Execute
+
+      const post = vi.spyOn(axios, 'post').mockResolvedValueOnce(mockResponse);
+
       const response = await xrplClient.advanceLedger();
-      
-      // Verify
-      expect(axios.post).toHaveBeenCalledWith(xrplClient.baseUrl, {
+
+      expect(post).toHaveBeenCalledWith(xrplClient.baseUrl, {
         method: 'ledger_accept',
         params: [{}]
       });
-      
+
       expect(response).toEqual(mockResponse.data);
     });
-    
+
     it('should handle errors gracefully', async () => {
-      // Setup
       const mockError = new Error('Ledger advancement failed');
-      axios.post.mockRejectedValueOnce(mockError);
-      
-      // Execute
+      vi.spyOn(axios, 'post').mockRejectedValueOnce(mockError);
+
       const response = await xrplClient.advanceLedger();
-      
-      // Verify
+
       expect(response).toEqual({
         error: 'ledger_advancement_failed',
         error_message: 'Ledger advancement failed'

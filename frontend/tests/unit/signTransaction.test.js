@@ -1,99 +1,86 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createRequire } from 'module';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { decode } from 'ripple-binary-codec';
+import { Wallet } from 'xrpl';
 import { signTransaction, deriveKeypairFromSecret } from '../../server.js';
-import * as rippleKeypairs from 'ripple-keypairs';
 
-// Mock ripple-keypairs
-vi.mock('ripple-keypairs', () => {
-  return {
-    deriveKeypair: vi.fn(),
-    sign: vi.fn()
-  };
-});
+const require = createRequire(import.meta.url);
+const rippleKeypairs = require('ripple-keypairs');
+
+const GENESIS_SEED = 'snoPBrXtMeMyMHUVTgbuqAfg1SUTb';
+const GENESIS_ADDRESS = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
+const GENESIS_PUBLIC_KEY = '0330E7FC9D56BB25D6893BA3F317AE5BCF33B3291BD63DB32654A313222F7FD020';
 
 describe('Transaction Signing', () => {
-  const mockSecret = 'snoPBrXtMeMyMHUVTgbuqAfg1SUTb';
-  const mockKeypair = {
-    publicKey: 'mock_public_key',
-    privateKey: 'mock_private_key'
-  };
-  const mockSignedTx = 'mock_signed_tx_blob';
-  
   beforeEach(() => {
-    vi.clearAllMocks();
-    rippleKeypairs.deriveKeypair.mockReturnValue(mockKeypair);
-    rippleKeypairs.sign.mockReturnValue(mockSignedTx);
+    vi.restoreAllMocks();
   });
-  
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe('deriveKeypairFromSecret', () => {
     it('should derive a keypair from a secret', () => {
-      // Execute
-      const keypair = deriveKeypairFromSecret(mockSecret);
-      
-      // Verify
-      expect(rippleKeypairs.deriveKeypair).toHaveBeenCalledWith(mockSecret);
-      expect(keypair).toBe(mockKeypair);
+      const deriveKeypair = vi.spyOn(rippleKeypairs, 'deriveKeypair');
+
+      const keypair = deriveKeypairFromSecret(GENESIS_SEED);
+
+      expect(deriveKeypair).toHaveBeenCalledWith(GENESIS_SEED);
+      expect(keypair.publicKey).toBe(GENESIS_PUBLIC_KEY);
+      expect(keypair.privateKey).toEqual(expect.any(String));
+      expect(rippleKeypairs.deriveAddress(keypair.publicKey)).toBe(GENESIS_ADDRESS);
     });
-    
+
     it('should throw an error if keypair derivation fails', () => {
-      // Setup
-      rippleKeypairs.deriveKeypair.mockImplementation(() => {
+      vi.spyOn(rippleKeypairs, 'deriveKeypair').mockImplementation(() => {
         throw new Error('Invalid secret');
       });
-      
-      // Execute & Verify
-      expect(() => deriveKeypairFromSecret(mockSecret)).toThrow('Unable to derive keypair from secret');
+
+      expect(() => deriveKeypairFromSecret(GENESIS_SEED)).toThrow('Unable to derive keypair from secret');
     });
   });
-  
+
   describe('signTransaction', () => {
     it('should sign a transaction with the provided secret', () => {
-      // Setup
+      const wallet = Wallet.generate();
       const txJson = {
-        Account: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+        Account: wallet.address,
         TransactionType: 'Payment',
         Destination: 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe',
         Amount: '1000000',
         Sequence: 1,
         Fee: '10'
       };
-      
-      // Execute
-      const signedTx = signTransaction(txJson, mockSecret);
-      
-      // Verify
-      expect(rippleKeypairs.deriveKeypair).toHaveBeenCalledWith(mockSecret);
-      
-      // Check that signing was called with the transaction including SigningPubKey
-      const expectedTxToSign = {
-        ...txJson,
-        SigningPubKey: mockKeypair.publicKey
-      };
-      
-      expect(rippleKeypairs.sign).toHaveBeenCalledWith(
-        JSON.stringify(expectedTxToSign),
-        mockSecret
-      );
-      
-      expect(signedTx).toBe(mockSignedTx);
-    });
-    
-    it('should throw an error if signing fails', () => {
-      // Setup
-      rippleKeypairs.sign.mockImplementation(() => {
-        throw new Error('Signing error');
+
+      const signedTx = signTransaction(txJson, wallet.seed);
+      const decoded = decode(signedTx);
+
+      expect(signedTx).toMatch(/^[0-9A-Fa-f]+$/);
+      expect(decoded).toMatchObject({
+        Account: wallet.address,
+        TransactionType: 'Payment',
+        Destination: txJson.Destination,
+        Amount: '1000000',
+        Sequence: 1,
+        Fee: '10',
+        SigningPubKey: wallet.publicKey
       });
-      
+      expect(decoded.TxnSignature).toEqual(expect.any(String));
+      expect(wallet.verifyTransaction(signedTx)).toBe(true);
+    });
+
+    it('should throw an error if signing fails', () => {
       const txJson = {
-        Account: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+        Account: GENESIS_ADDRESS,
         TransactionType: 'Payment',
         Destination: 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe',
         Amount: '1000000',
         Sequence: 1,
         Fee: '10'
       };
-      
-      // Execute & Verify
-      expect(() => signTransaction(txJson, mockSecret)).toThrow('Failed to sign transaction: Signing error');
+
+      expect(() => signTransaction(txJson, 'not-a-seed')).toThrow('Failed to sign transaction');
     });
   });
 });
