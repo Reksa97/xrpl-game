@@ -6,6 +6,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
+    "lint": "tsc --noEmit --pretty false",
+    "test": "vitest run",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
@@ -18,12 +20,13 @@
   "author": "Your Name",
   "license": "MIT",
   "dependencies": {
-    "xrpl": "^2.12.0"
+    "xrpl": "^2.15.0"
   },
   "devDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   },
   "peerDependencies": {
-    "xrpl": "^2.12.0"
+    "xrpl": "^2.15.0"
   }
 }

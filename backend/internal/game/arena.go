@@ -1,61 +1,59 @@
 package game
 
-import (
-	"math/rand"
-)
+import "math/rand"
 
 // BattleResult represents the outcome of a battle
 type BattleResult struct {
-	Winner    *Pet
-	Loser     *Pet
-	Victory   bool  // From challenger's perspective
-	Reward    int   // Spark tokens reward
-	Rounds    int   // How many rounds the battle lasted
+	Winner  *Pet
+	Loser   *Pet
+	Victory bool // From challenger's perspective
+	Reward  int  // Spark tokens reward
+	Rounds  int  // How many rounds the battle lasted
 }
 
-// Battle simulates a battle between two pets
+// Battle simulates a battle between two pets.
 func Battle(challenger, opponent *Pet) BattleResult {
+	return battle(challenger, opponent, rand.Intn)
+}
+
+func battle(challenger, opponent *Pet, intn func(n int) int) BattleResult {
+	if challenger == nil || opponent == nil || intn == nil {
+		return BattleResult{}
+	}
+
 	challengerHP := 100 + challenger.Stats.Endurance
 	opponentHP := 100 + opponent.Stats.Endurance
-	
+
 	rounds := 0
 	for challengerHP > 0 && opponentHP > 0 && rounds < 20 {
-		// Challenger attacks
-		attackPower := challenger.Stats.Strength + rand.Intn(20)
-		defense := opponent.Stats.Speed/2 + rand.Intn(10)
+		rounds++
+
+		attackPower := challenger.Stats.Strength + intn(20)
+		defense := opponent.Stats.Speed/2 + intn(10)
 		damage := max(1, attackPower-defense)
 		opponentHP -= damage
-		
-		// Check if opponent is defeated
+
 		if opponentHP <= 0 {
 			break
 		}
-		
-		// Opponent attacks
-		attackPower = opponent.Stats.Strength + rand.Intn(20)
-		defense = challenger.Stats.Speed/2 + rand.Intn(10)
+
+		attackPower = opponent.Stats.Strength + intn(20)
+		defense = challenger.Stats.Speed/2 + intn(10)
 		damage = max(1, attackPower-defense)
 		challengerHP -= damage
-		
-		rounds++
 	}
-	
+
 	victory := challengerHP > opponentHP
-	reward := 10 // Base reward
+	reward := 10
 	if victory {
-		// Bonus reward based on rounds and stats
 		reward += (20 - rounds) + (challenger.Stats.Intelligence / 10)
 	}
-	
-	var winner, loser *Pet
+
+	winner, loser := opponent, challenger
 	if victory {
-		winner = challenger
-		loser = opponent
-	} else {
-		winner = opponent
-		loser = challenger
+		winner, loser = challenger, opponent
 	}
-	
+
 	return BattleResult{
 		Winner:  winner,
 		Loser:   loser,

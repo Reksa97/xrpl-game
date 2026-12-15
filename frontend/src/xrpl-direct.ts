@@ -10,6 +10,13 @@ export interface Wallet {
   seed: string;
 }
 
+function errorText(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+}
+
 // Helper function to get the proxy URL based on environment
 function getProxyUrl(): string {
   // In development, connect directly to the proxy server
@@ -144,6 +151,10 @@ class XrplClient {
 // Singleton client instance
 let client: XrplClient | null = null;
 
+export function resetClientForTests(): void {
+  client = null;
+}
+
 // Get or create the client
 export async function getClient(): Promise<XrplClient> {
   try {
@@ -197,6 +208,9 @@ export async function createTestWallet(): Promise<Wallet> {
 
     // Create a new wallet using XRPL SDK's browser-compatible method
     const xrplWallet = XrplWallet.generate();
+    if (!xrplWallet.seed) {
+      throw new Error("Wallet generation did not return a seed");
+    }
     const wallet: Wallet = {
       address: xrplWallet.address,
       seed: xrplWallet.seed,
@@ -491,12 +505,13 @@ export async function getAccountInfo(wallet: Wallet): Promise<any> {
       throw new Error("Invalid account info response");
     }
   } catch (error) {
+    const message = errorText(error);
     // Handle account not found errors
     if (
-      error.message &&
-      (error.message.includes("Account not found") ||
-        error.message.includes("actNotFound") ||
-        error.message.includes("Invalid account info response"))
+      message &&
+      (message.includes("Account not found") ||
+        message.includes("actNotFound") ||
+        message.includes("Invalid account info response"))
     ) {
       console.warn(
         `Account not found for ${wallet.address}. It may need funding.`
@@ -523,7 +538,7 @@ export async function sendXRP(
   amount: string
 ): Promise<any> {
   try {
-    const client = await getClient();
+    await getClient();
 
     // First check if the source account exists and is funded
     try {
@@ -637,13 +652,14 @@ export async function sendXRP(
     }
   } catch (error) {
     console.error("Payment error:", error);
+    const message = errorText(error);
 
     // If the error is related to signing, provide a clearer message
     if (
-      error.message &&
-      (error.message.includes("Signing is not supported") ||
-        error.message.includes("sign") ||
-        error.message.includes("signature"))
+      message &&
+      (message.includes("Signing is not supported") ||
+        message.includes("sign") ||
+        message.includes("signature"))
     ) {
       throw new Error(
         `Payment failed: The XRPL node doesn't support transaction signing. Please ensure the proxy server is running.`
@@ -706,13 +722,14 @@ export async function getOwnedNFTs(wallet: Wallet): Promise<any[]> {
     try {
       await getAccountInfo(wallet);
     } catch (accountError) {
+      const message = errorText(accountError);
       // Handle account not found errors. For NFTs, we'll pass this up
       // rather than silently returning an empty array
       if (
-        accountError.message &&
-        (accountError.message.includes("Account not found") ||
-          accountError.message.includes("actNotFound") ||
-          accountError.message.includes("needs to be funded"))
+        message &&
+        (message.includes("Account not found") ||
+          message.includes("actNotFound") ||
+          message.includes("needs to be funded"))
       ) {
         console.warn(
           `Account ${wallet.address} not found. Cannot fetch NFTs for non-existent account.`
@@ -776,7 +793,7 @@ function stringToHex(str: string): string {
 // Mint NFT
 export async function mintNFT(wallet: Wallet, uri: string): Promise<any> {
   try {
-    const client = await getClient();
+    await getClient();
 
     // For demo purposes, always use the master wallet for minting
     // since our demo wallets won't be funded on the XRPL
@@ -883,12 +900,13 @@ export async function mintNFT(wallet: Wallet, uri: string): Promise<any> {
         verified: true,
       };
     } catch (error) {
+      const message = errorText(error);
       // If we get a specific error, provide a clearer message
       if (
-        error.message &&
-        (error.message.includes("Signing is not supported") ||
-          error.message.includes("sign") ||
-          error.message.includes("signature"))
+        message &&
+        (message.includes("Signing is not supported") ||
+          message.includes("sign") ||
+          message.includes("signature"))
       ) {
         console.error("Signing error during NFT minting:", error);
         throw new Error(

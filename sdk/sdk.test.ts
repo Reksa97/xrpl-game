@@ -1,0 +1,150 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Wallet } from "xrpl";
+import { CreatureCrafterSDK, type Network } from "./index";
+
+function ledger() {
+  const calls = {
+    connect: 0,
+    disconnect: 0,
+    submit: 0,
+    requests: [] as Array<{ command: string; account: string }>,
+  };
+  let connected = false;
+  return {
+    calls,
+    client: {
+      isConnected: () => connected,
+      connect: async () => {
+        calls.connect += 1;
+        connected = true;
+      },
+      disconnect: async () => {
+        calls.disconnect += 1;
+        connected = false;
+      },
+      fundWallet: async () => ({ wallet: Wallet.generate() }),
+      autofill: async (tx: never) => tx,
+      submitAndWait: async () => {
+        calls.submit += 1;
+        throw new Error("refusing to submit");
+      },
+      request: async (req: { command: string; account: string }) => {
+        calls.requests.push(req);
+        if (req.command === "account_info") {
+          return { result: { account_data: { Balance: "1000000" } } };
+        }
+        if (req.command === "account_nfts") {
+          return { result: { account_nfts: [{ NFTokenID: "token-1" }] } };
+        }
+        return { result: {} };
+      },
+    },
+  };
+}
+
+describe("CreatureCrafterSDK with a mocked ledger", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects an unknown network before opening a client", () => {
+    expect(() => new CreatureCrafterSDK("nope" as Network)).toThrow(
+      "Unknown XRPL network"
+    );
+  });
+
+  it("connects once and reads a balance", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+
+    await sdk.connect();
+    await sdk.connect();
+    const balance = await sdk.getBalance("rTest");
+
+    expect(balance).toBe("1");
+    expect(fake.calls.connect).toBe(1);
+    expect(fake.calls.requests).toEqual([
+      { command: "account_info", account: "rTest" },
+    ]);
+    expect(fake.calls.submit).toBe(0);
+  });
+
+  it("lists NFTs from the mocked account_nfts response", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+
+    await expect(sdk.getOwnedNFTs("rTest")).resolves.toEqual([
+      { NFTokenID: "token-1" },
+    ]);
+    expect(fake.calls.submit).toBe(0);
+  });
+
+  it("asks the matchmaker without touching the ledger submit path", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("devnet", fake.client);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ victory: true, reward: 12 }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")
+    ).resolves.toEqual({ victory: true, reward: 12 });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://matchmaker.local/match",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(fake.calls.submit).toBe(0);
+  });
+
+  it("surfaces a matchmaker failure", async () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, json: async () => ({}) }))
+    );
+
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle"
+    );
+  });
+
+  it("creates a local wallet from the injected faucet and does not submit", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+
+    const wallet = await sdk.createTestWallet();
+
+    expect(wallet.address).toEqual(expect.any(String));
+    expect(fake.calls.submit).toBe(0);
+  });
+
+  it("keeps reward claims as a local placeholder", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+    const wallet = Wallet.generate();
+
+    await expect(sdk.claimReward(wallet, 4)).resolves.toEqual({
+      claimed: true,
+      amount: 4,
+    });
+    expect(fake.calls.connect).toBe(0);
+    expect(fake.calls.submit).toBe(0);
+  });
+
+  it("encodes strings as hex", () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    expect(sdk.stringToHex("ab")).toBe("6162");
+  });
+
+  it("disconnects an open client", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+    await sdk.connect();
+    await sdk.disconnect();
+    await sdk.disconnect();
+    expect(fake.calls.disconnect).toBe(1);
+  });
+});

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import type { Wallet } from "./xrpl-direct";
 import EggShop from "./components/EggShop";
 import Pet from "./components/Pet";

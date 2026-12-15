@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import type { Wallet } from '../xrpl-direct';
 import { claimReward } from '../xrpl-direct';
 

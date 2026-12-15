@@ -35,7 +35,7 @@ export interface BattleResult {
 }
 
 export declare class CreatureCrafterSDK {
-  constructor(network?: Network);
+  constructor(network?: Network, client?: unknown);
   
   connect(): Promise<void>;
   disconnect(): Promise<void>;

@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { Wallet } from '../xrpl-direct';
 import { getOwnedNFTs, mintNFT } from '../xrpl-direct';
+import { petStatsFromDna } from '../game/stats';
 
 interface PetProps {
   wallet: Wallet;
@@ -38,8 +39,8 @@ export default function Pet({ wallet }: PetProps) {
       // Import the fundAccount function
       const { fundAccount } = await import('../xrpl-direct');
       
-      // Fund the wallet with 25 XRP
-      await fundAccount(wallet.address, '50'); // Increase amount to ensure it works
+      // Fund the wallet with 50 XRP
+      await fundAccount(wallet.address, '50');
       
       // Wait for funding to complete
       setAccountError('Funding complete. Waiting for account activation...');
@@ -49,10 +50,9 @@ export default function Pet({ wallet }: PetProps) {
       
       // Clear the error and refetch NFTs
       setAccountError(null);
-      await fetchNFTs();
+      const status = await fetchNFTs();
       
-      // If we still have an account error after refetching, try once more
-      if (accountError) {
+      if (status === 'missing') {
         setAccountError('Account may still be activating. Trying again...');
         await new Promise(resolve => setTimeout(resolve, 3000));
         await fetchNFTs();
@@ -66,7 +66,7 @@ export default function Pet({ wallet }: PetProps) {
   };
   
   // Fetch NFTs with proper error handling
-  const fetchNFTs = async () => {
+  const fetchNFTs = async (): Promise<'ok' | 'missing' | 'error'> => {
     try {
       setLoading(true);
       setAccountError(null);
@@ -86,7 +86,7 @@ export default function Pet({ wallet }: PetProps) {
         )) {
           setAccountError('Your account does not exist on the XRPL yet. It needs to be funded with XRP.');
           setNfts([]);
-          return;
+          return 'missing';
         } else {
           // For other errors, rethrow
           throw nftError;
@@ -113,11 +113,13 @@ export default function Pet({ wallet }: PetProps) {
       
       // Update the reference count
       prevNftCountRef.current = currentCount;
+      return 'ok';
     } catch (err: any) {
       console.error('Failed to fetch NFTs:', err);
       // Show error in UI
       setNfts([]);
       setAccountError(`Error fetching NFTs: ${err.message}`);
+      return 'error';
     } finally {
       setLoading(false);
     }
@@ -158,7 +160,7 @@ export default function Pet({ wallet }: PetProps) {
         } else {
           setMintingStatus('Transaction submitted. Waiting for confirmation...');
         }
-      } catch (mintError) {
+      } catch (mintError: unknown) {
         console.error("Error during NFT minting:", mintError);
         setMintingStatus('Error minting NFT. Using fallback approach...');
         
@@ -174,7 +176,7 @@ export default function Pet({ wallet }: PetProps) {
           nfts: existingNFTs,
           nft_count: existingNFTs.length,
           verified: false,
-          error: mintError.message || 'Unknown minting error',
+          error: mintError instanceof Error ? mintError.message : 'Unknown minting error',
           tx_hash: 'error-no-hash'
         };
       }
@@ -192,18 +194,17 @@ export default function Pet({ wallet }: PetProps) {
             (b.SerialNumber || 0) - (a.SerialNumber || 0)
           );
           
-          // Assume the first one is the newest
-          if (sortedNFTs.length > 0) {
-            const newTokenId = sortedNFTs[0].NFTokenID;
+          // Assume the first one is the newest. Use the local id: setState has not rendered yet.
+          const newTokenId = sortedNFTs[0]?.NFTokenID;
+          if (newTokenId) {
             setLastMintedTokenId(newTokenId);
             console.log('New NFT identified:', newTokenId);
           }
           
           // Mark the new NFTs
-          const enhancedNFTs = result.nfts.map(nft => ({
+          const enhancedNFTs = result.nfts.map((nft: NFT) => ({
             ...nft,
-            isNew: lastMintedTokenId ? nft.NFTokenID === lastMintedTokenId : 
-                  nft.NFTokenID === sortedNFTs[0]?.NFTokenID
+            isNew: newTokenId != null && nft.NFTokenID === newTokenId
           }));
           
           setNfts(enhancedNFTs);
@@ -273,25 +274,11 @@ export default function Pet({ wallet }: PetProps) {
         Math.floor(Math.random() * 16).toString(16)
       ).join('');
       
-      // Use DNA to derive stats
-      const generateStatFromDna = (segment: string) => {
-        let sum = 0;
-        for (let i = 0; i < segment.length; i++) {
-          sum += parseInt(segment[i], 16);
-        }
-        return Math.max(1, Math.min(100, Math.floor(sum * 100 / (15 * segment.length))));
-      };
-      
       // Create pet from DNA
       setPet({
         id: nftId,
         dna: dna,
-        stats: {
-          strength: generateStatFromDna(dna.substring(0, 8)),
-          speed: generateStatFromDna(dna.substring(8, 16)),
-          intelligence: generateStatFromDna(dna.substring(16, 24)),
-          endurance: generateStatFromDna(dna.substring(24, 32)),
-        },
+        stats: petStatsFromDna(dna),
       });
       
       // In a real app, we would call the oracle service to sign the DNA on-chain
@@ -345,13 +332,13 @@ export default function Pet({ wallet }: PetProps) {
             cursor: isFunding ? 'not-allowed' : 'pointer'
           }}
         >
-          {isFunding ? 'Funding...' : 'Fund My Account with 25 XRP'}
+          {isFunding ? 'Funding...' : 'Fund My Account with 50 XRP'}
         </button>
       </div>
       
       <p>
         The XRPL requires accounts to be funded with a minimum reserve of XRP before they can be used.
-        Click the button above to fund your account with 25 XRP from the master test account.
+        Click the button above to fund your account with 50 XRP from the master test account.
       </p>
     </div>;
   }

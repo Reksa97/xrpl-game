@@ -43,17 +43,36 @@ export interface BattleResult {
   reward: number;
 }
 
-export class CreatureCrafterSDK {
-  private client: Client;
-
-  constructor(network: Network = "testnet") {
-    const networkURLs = {
-      testnet: "wss://s.altnet.rippletest.net:51233",
-      devnet: "wss://s.devnet.rippletest.net:51233",
-      mainnet: "wss://xrplcluster.com",
+interface Ledger {
+  isConnected(): boolean;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  fundWallet(): Promise<{ wallet: Wallet }>;
+  autofill(tx: Payment | NFTokenMint): Promise<Payment | NFTokenMint>;
+  submitAndWait(txBlob: string): Promise<unknown>;
+  request(req: { command: string; account: string }): Promise<{
+    result: {
+      account_nfts?: NFT[];
+      account_data?: { Balance: string };
     };
+  }>;
+}
 
-    this.client = new Client(networkURLs[network]);
+const networkURLs: Record<Network, string> = {
+  testnet: "wss://s.altnet.rippletest.net:51233",
+  devnet: "wss://s.devnet.rippletest.net:51233",
+  mainnet: "wss://xrplcluster.com",
+};
+
+export class CreatureCrafterSDK {
+  private client: Ledger;
+
+  constructor(network: Network = "testnet", client?: Ledger) {
+    const url = networkURLs[network];
+    if (!url) {
+      throw new Error(`Unknown XRPL network: ${network}`);
+    }
+    this.client = client ?? (new Client(url) as unknown as Ledger);
   }
 
   /**
@@ -118,7 +137,7 @@ export class CreatureCrafterSDK {
       account: address,
     });
 
-    return response.result.account_nfts;
+    return response.result.account_nfts ?? [];
   }
 
   stringToHex(str: string): string {
@@ -206,7 +225,11 @@ export class CreatureCrafterSDK {
       account: address,
     });
 
-    return dropsToXrp(response.result.account_data.Balance);
+    const balance = response.result.account_data?.Balance;
+    if (balance == null) {
+      throw new Error("Invalid account info response");
+    }
+    return dropsToXrp(balance);
   }
 }
 

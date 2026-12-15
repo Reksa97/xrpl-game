@@ -536,8 +536,8 @@ app.post('/api/xrpl-proxy', async (req, res) => {
       }
     }
     
-    // Special handling for account_nfts and account_info
-    if (method === 'account_nfts' || method === 'account_info') {
+    // account_info is handled above. This branch is only reached for NFTs.
+    if (method === 'account_nfts') {
       const account = params?.[0]?.account;
       
       if (!account) {
@@ -570,10 +570,8 @@ app.post('/api/xrpl-proxy', async (req, res) => {
         }
         
         // Otherwise, format our own error
-        const errorType = method === 'account_nfts' ? 'nftCallFailed' : 'accountInfoFailed';
-        const errorMsg = method === 'account_nfts' ? 
-                      `Failed to get NFTs: ${error.message}` : 
-                      `Failed to get account info: ${error.message}`;
+        const errorType = 'nftCallFailed';
+        const errorMsg = `Failed to get NFTs: ${error.message}`;
         
         // Try to determine if this is an actNotFound error based on message
         const isActNotFound = error.message && (

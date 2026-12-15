@@ -1,16 +1,16 @@
 package main
 
 import (
-	"log"
-	"net/http"
 	"crypto/rand"
 	"encoding/hex"
+	"log"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
 type MintRequest struct {
-	Address  string `json:"address"`
+	Address   string `json:"address"`
 	PaymentTx string `json:"payment_tx"`
 }
 
@@ -24,55 +24,51 @@ type HatchResponse struct {
 	TxHash string `json:"tx_hash,omitempty"`
 }
 
-func main() {
-	// We'll initialize a real XRPL client in production
-	// For now, we'll proceed without it for the demo
+func randomDNA() (string, error) {
+	dnaBytes := make([]byte, 16)
+	if _, err := rand.Read(dnaBytes); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(dnaBytes), nil
+}
 
+func handleMint(c *gin.Context) {
+	var req MintRequest
+	if err := c.BindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Payment verification is not implemented. The handler only accepts the payload.
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+func handleHatch(c *gin.Context) {
+	var req HatchRequest
+	if err := c.BindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	dna, err := randomDNA()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate DNA"})
+		return
+	}
+
+	c.JSON(http.StatusOK, HatchResponse{
+		DNA:    dna,
+		TxHash: "simulated_tx_hash",
+	})
+}
+
+func newEngine() *gin.Engine {
 	r := gin.Default()
+	r.POST("/mint", handleMint)
+	r.POST("/hatch", handleHatch)
+	return r
+}
 
-	// Mint egg endpoint
-	r.POST("/mint", func(c *gin.Context) {
-		var req MintRequest
-		if err := c.BindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-
-		// Verify payment transaction
-		// This would check if payment was made to the correct address
-		// and if the amount is correct
-		// For demo, we'll just return success
-
-		c.JSON(http.StatusOK, gin.H{"success": true})
-	})
-
-	// Hatch egg endpoint
-	r.POST("/hatch", func(c *gin.Context) {
-		var req HatchRequest
-		if err := c.BindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-
-		// Generate random DNA
-		dnaBytes := make([]byte, 16)
-		_, err := rand.Read(dnaBytes)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate DNA"})
-			return
-		}
-		dna := hex.EncodeToString(dnaBytes)
-
-		// In a real implementation, we would:
-		// 1. Sign a transaction to update the NFT metadata
-		// 2. Add a memo with the DNA hash
-		// 3. Return the transaction hash
-
-		c.JSON(http.StatusOK, HatchResponse{
-			DNA:    dna,
-			TxHash: "simulated_tx_hash", // In real implementation, this would be the actual tx hash
-		})
-	})
-
-	log.Fatal(r.Run(":8081"))
+func main() {
+	log.Fatal(newEngine().Run(":8081"))
 }

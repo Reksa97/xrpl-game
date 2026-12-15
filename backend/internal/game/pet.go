@@ -7,11 +7,11 @@ import (
 
 // Pet represents a creature in the game
 type Pet struct {
-	ID      string
-	DNA     string
-	Stats   Stats
-	Owner   string
-	NFTID   string
+	ID    string
+	DNA   string
+	Stats Stats
+	Owner string
+	NFTID string
 }
 
 // Stats represents the attributes of a pet
@@ -38,23 +38,47 @@ func NewPetFromDNA(id, dna, owner, nftID string) *Pet {
 	}
 
 	return &Pet{
-		ID:      id,
-		DNA:     dna,
-		Stats:   stats,
-		Owner:   owner,
-		NFTID:   nftID,
+		ID:    id,
+		DNA:   dna,
+		Stats: stats,
+		Owner: owner,
+		NFTID: nftID,
 	}
 }
 
-// hexToStat converts a hex string to a stat value (1-100)
+// hexToStat converts a hex string to a stat value (1-100).
+// The formula matches frontend/src/game/stats.ts.
 func hexToStat(hex string) int {
-	// Simple conversion for demo purposes
-	// In a real implementation, we would use a more sophisticated algorithm
+	n := 0
 	sum := 0
 	for _, r := range hex {
-		sum += int(r)
+		sum += hexValue(r)
+		n++
 	}
-	return (sum % 100) + 1
+	if n == 0 {
+		return 1
+	}
+	stat := sum * 100 / (15 * n)
+	if stat < 1 {
+		return 1
+	}
+	if stat > 100 {
+		return 100
+	}
+	return stat
+}
+
+func hexValue(r rune) int {
+	switch {
+	case r >= '0' && r <= '9':
+		return int(r - '0')
+	case r >= 'a' && r <= 'f':
+		return int(r-'a') + 10
+	case r >= 'A' && r <= 'F':
+		return int(r-'A') + 10
+	default:
+		return 0
+	}
 }
 
 // GenerateRandomDNA creates a random DNA string
