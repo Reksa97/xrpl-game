@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import "@testing-library/jest-dom/vitest";
+import EggShop from "./EggShop";
+import { xrplMock } from "../test/xrplMock";
+import { testWallet } from "../test/wallet";
+import { contrastRatio } from "../test/contrast";
+
+vi.mock("../xrpl-direct", async () => {
+  const { xrplMock: mocked } = await import("../test/xrplMock");
+  return mocked;
+});
+
+function renderShop() {
+  const onWallet = vi.fn();
+  render(<EggShop onWallet={onWallet} />);
+  return onWallet;
+}
+
+describe("Egg shop", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    xrplMock.loadStoredWallet.mockResolvedValue(null);
+    xrplMock.getAccountInfo.mockResolvedValue({ Balance: "25000000" });
+    xrplMock.createTestWallet.mockResolvedValue(testWallet);
+    xrplMock.buyEgg.mockResolvedValue({ success: true });
+    xrplMock.fundAccount.mockResolvedValue({ ok: true });
+  });
+
+  it("names each egg and keeps buy buttons in price order", async () => {
+    const user = userEvent.setup();
+    renderShop();
+
+    expect(await screen.findByRole("heading", { name: "Creature Crafter - Egg Shop" })).toBeInTheDocument();
+    const buttons = [
+      screen.getByRole("button", { name: "Buy Fire Egg" }),
+      screen.getByRole("button", { name: "Buy Water Egg" }),
+      screen.getByRole("button", { name: "Buy Earth Egg" }),
+    ];
+    expect(buttons[0].compareDocumentPosition(buttons[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(buttons[1].compareDocumentPosition(buttons[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const button of buttons) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(/connect a test wallet/i);
+      const style = getComputedStyle(button);
+      expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Connect Test Wallet" })).toHaveFocus();
+  });
+
+  it("connects a wallet from the keyboard and buys the selected egg", async () => {
+    const user = userEvent.setup();
+    const onWallet = renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Connect Test Wallet" }));
+
+    await waitFor(() => expect(onWallet).toHaveBeenCalledWith(testWallet));
+    expect(await screen.findByText(/25\.00 XRP/)).toBeInTheDocument();
+    expect(xrplMock.buyEgg).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Buy Water Egg" }));
+
+    await waitFor(() => expect(xrplMock.buyEgg).toHaveBeenCalledWith(testWallet, "5"));
+    expect(await screen.findByRole("status")).toHaveTextContent(/Purchased a Water egg/i);
+  });
+
+  it("shows a connection error without calling the network helpers again", async () => {
+    xrplMock.createTestWallet.mockRejectedValue(new Error("Proxy down"));
+    const user = userEvent.setup();
+    renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Connect Test Wallet" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/XRPL Connection Error/i);
+    expect(alert).toHaveTextContent("Proxy down");
+    const style = getComputedStyle(alert);
+    expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    expect(xrplMock.buyEgg).not.toHaveBeenCalled();
+  });
+
+  it("offers funding when the account is missing", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockRejectedValue(new Error("Account not found"));
+    const user = userEvent.setup();
+    renderShop();
+
+    const fund = await screen.findByRole("button", { name: "Fund with 25 XRP" });
+    expect(screen.getByRole("alert")).toHaveTextContent(/needs to be funded/i);
+
+    xrplMock.getAccountInfo.mockResolvedValue({ Balance: "25000000" });
+    await user.click(fund);
+
+    await waitFor(() => expect(xrplMock.fundAccount).toHaveBeenCalledWith(testWallet.address, "25"));
+    expect(await screen.findByRole("status")).toHaveTextContent(/Funded your wallet with 25 XRP/i);
+  });
+
+  it("shows a balance error for other account failures", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockRejectedValue(new Error("Proxy down"));
+    renderShop();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/XRPL Balance Error/i);
+    expect(screen.getByRole("alert")).toHaveTextContent("Proxy down");
+  });
+});

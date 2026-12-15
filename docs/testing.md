@@ -6,11 +6,16 @@ Job käyttää Nodea 22 ja Go:ta 1.22. Frontend ja SDK saavat ympäristöön nim
 
 ## Frontend
 
-Komento `npm test` on `vitest run` (`frontend/package.json`). Ympäristö on Node (`frontend/vitest.config.js`), ja `NODE_ENV` on `test`, joten `server.js` ei kuuntele porttia.
+Komento `npm test` on `vitest run` (`frontend/package.json`). Oletusympäristö on Node (`frontend/vitest.config.js`), ja `NODE_ENV` on `test`, joten `server.js` ei kuuntele porttia. Komponenttitestit merkitsevät tiedoston `@vitest-environment jsdom`. Ne korvaavat `xrpl-direct`-moduulin ja `fetch`-kutsun, eivätkä avaa verkkoa.
 
 Aina ajetaan:
 
 - `frontend/src/game/stats.test.ts` vertaa DNA-statsit Go-kaavaan.
+- `frontend/src/components/EggShop.test.tsx` munakauppa, näppäimistö ja virheet.
+- `frontend/src/components/Pet.test.tsx` munat, kuoriutuminen, tilivirhe ja haun virhe.
+- `frontend/src/components/Battle.test.tsx` taistelu, tappio ja palkkion virhe.
+- `frontend/src/components/App.test.tsx` hyppylinkki, fokus ja yhteyden virhe.
+- `frontend/src/components/ConnectionStatus.test.tsx` proxyn tila ja virheteksti.
 - `frontend/tests/unit/xrpl-direct.test.js` lukee tilin ja NFT:t `fetch`-valella. Yksikään kutsu ei ole `submit`.
 - `frontend/tests/unit/proxy-read.test.js` tarkistaa että metodi puuttuu, `account_nfts` välittyy vakoillun asiakkaan kautta, ja `submit` ilman kenttiä hylätään ennen `xrplClient.submit`-kutsua.
 - `frontend/tests/unit/fundAccount.test.js` ja `submitTransaction.test.js` korvaavat solmukutsut.
