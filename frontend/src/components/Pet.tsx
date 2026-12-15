@@ -2,6 +2,39 @@ import { useState, useEffect, useRef } from 'react';
 import type { Wallet } from '../xrpl-direct';
 import { getOwnedNFTs, mintNFT } from '../xrpl-direct';
 import { petStatsFromDna } from '../game/stats';
+import { alertStyle, buttonStyle, colors, statusStyle } from '../a11y/styles';
+
+function shortId(id: string): string {
+  return id.slice(0, 8);
+}
+
+function StatMeter({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div>
+      <p>{label}: {value}</p>
+      <div
+        role="meter"
+        aria-label={label}
+        aria-valuemin={1}
+        aria-valuemax={100}
+        aria-valuenow={value}
+        style={{
+          height: '10px',
+          background: colors.meterTrack,
+          border: `1px solid ${colors.border}`,
+          borderRadius: '5px',
+        }}
+      >
+        <div style={{
+          height: '100%',
+          width: `${value}%`,
+          background: color,
+          borderRadius: '5px',
+        }}></div>
+      </div>
+    </div>
+  );
+}
 
 interface PetProps {
   wallet: Wallet;
@@ -29,6 +62,11 @@ export default function Pet({ wallet }: PetProps) {
   // State for account not found errors
   const [accountError, setAccountError] = useState<string | null>(null);
   const [isFunding, setIsFunding] = useState<boolean>(false);
+  const [notice, setNotice] = useState<string>('');
+  const [actionError, setActionError] = useState<string>('');
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const focusedView = useRef<string>('');
   
   // Function to fund the wallet when it doesn't exist
   const fundWallet = async () => {
@@ -68,8 +106,8 @@ export default function Pet({ wallet }: PetProps) {
   // Fetch NFTs with proper error handling
   const fetchNFTs = async (): Promise<'ok' | 'missing' | 'error'> => {
     try {
-      setLoading(true);
-      setAccountError(null);
+      // The first paint already uses loading=true. Later polls must not
+      // replace the view, or keyboard focus is thrown away every 10 seconds.
       
       // Fetch NFTs directly from the user's wallet
       console.log(`Fetching NFTs from account: ${wallet.address}`);
@@ -113,6 +151,7 @@ export default function Pet({ wallet }: PetProps) {
       
       // Update the reference count
       prevNftCountRef.current = currentCount;
+      setAccountError(null);
       return 'ok';
     } catch (err: any) {
       console.error('Failed to fetch NFTs:', err);
@@ -131,10 +170,26 @@ export default function Pet({ wallet }: PetProps) {
     const interval = setInterval(fetchNFTs, 10000);
     return () => clearInterval(interval);
   }, [wallet, lastMintedTokenId]);
+
+  useEffect(() => {
+    const view = loading ? 'loading' : accountError ? 'error' : pet ? 'pet' : 'eggs';
+    if (view === 'loading') {
+      focusedView.current = 'loading';
+      return;
+    }
+    if (view === focusedView.current) {
+      return;
+    }
+    focusedView.current = view;
+    const target = view === 'error' ? alertRef.current : headingRef.current;
+    target?.focus();
+  }, [accountError, pet, loading]);
   
   const handleMintEgg = async () => {
     try {
       setLoading(true);
+      setNotice('');
+      setActionError('');
       setMintingStatus('Preparing to mint NFT...');
       
       // In a real app, this would happen on the backend after payment verification
@@ -163,6 +218,7 @@ export default function Pet({ wallet }: PetProps) {
       } catch (mintError: unknown) {
         console.error("Error during NFT minting:", mintError);
         setMintingStatus('Error minting NFT. Using fallback approach...');
+        setActionError(mintError instanceof Error ? mintError.message : 'Unknown minting error');
         
         // Fetch NFTs anyway to show what's available
         const masterWallet = { 
@@ -250,15 +306,20 @@ export default function Pet({ wallet }: PetProps) {
         }
       }
       
-      // Show final success message
+      // Show the outcome in the page instead of a blocking dialog.
       setMintingStatus('');
-      alert(`NFT minting result: ${result.result?.engine_result || 'Success'}\n` + 
-            `You now have ${result.nft_count || result.nfts?.length || '?'} NFTs\n` +
-            `Transaction hash: ${result.tx_hash?.substring(0, 10) || 'unknown'}...`);
-    } catch (err: any) {
+      setNotice(
+        `NFT minting result: ${result.result?.engine_result || 'Success'}. ` +
+        `You now have ${result.nft_count || result.nfts?.length || '?'} NFTs. ` +
+        `Transaction hash: ${result.tx_hash?.substring(0, 10) || 'unknown'}.`
+      );
+      if (!result.error) {
+        setActionError('');
+      }
+    } catch (err: unknown) {
       console.error('Failed to mint NFT:', err);
       setMintingStatus('');
-      alert(`XRPL Error: ${err.message || 'Failed to mint NFT'}`);
+      setActionError(err instanceof Error ? err.message : 'Failed to mint NFT');
     } finally {
       setLoading(false);
     }
@@ -268,6 +329,7 @@ export default function Pet({ wallet }: PetProps) {
     try {
       setHatching(true);
       setSelectedNFT(nftId);
+      setActionError('');
       
       // Generate random DNA
       const dna = Array.from({ length: 32 }, () => 
@@ -290,72 +352,75 @@ export default function Pet({ wallet }: PetProps) {
       
     } catch (err) {
       console.error('Failed to hatch egg:', err);
-      alert("Failed to hatch egg. Please try again.");
+      setActionError('Failed to hatch egg. Please try again.');
     } finally {
       setHatching(false);
     }
   };
   
   if (loading) {
-    return <div style={{ maxWidth: '600px', margin: '0 auto', padding: '20px' }}>
-      <h1>Your Eggs</h1>
-      <p>Loading your NFTs...</p>
+    return <div aria-busy="true" style={{ maxWidth: '600px', margin: '0 auto', padding: '20px' }}>
+      <h1 tabIndex={-1}>Your Eggs</h1>
+      <p role="status">{mintingStatus || 'Loading your NFTs...'}</p>
     </div>;
   }
   
   // Display account not found error with funding button
   if (accountError) {
     return <div style={{ maxWidth: '600px', margin: '0 auto', padding: '20px' }}>
-      <h1>Your Eggs</h1>
-      <div style={{ 
-        padding: '15px', 
-        backgroundColor: '#fff3cd', 
-        borderLeft: '4px solid #ffc107', 
-        marginBottom: '20px',
-        borderRadius: '4px'
-      }}>
-        <p style={{ margin: '0 0 10px 0', color: '#856404' }}>
-          <strong>Account Not Found</strong>
+      <h1 tabIndex={-1}>Your Eggs</h1>
+      <div
+        ref={alertRef}
+        tabIndex={-1}
+        role="alert"
+        style={{ 
+          padding: '15px', 
+          backgroundColor: colors.warningBg, 
+          color: colors.warning,
+          borderLeft: `4px solid ${colors.warning}`, 
+          marginBottom: '20px',
+          borderRadius: '4px'
+        }}
+      >
+        <p style={{ margin: '0 0 10px 0' }}>
+          <strong>{accountError.startsWith('Error fetching') ? 'Could not load eggs' : 'Account Not Found'}</strong>
         </p>
         <p>{accountError}</p>
         
-        <button 
-          onClick={fundWallet}
-          disabled={isFunding}
-          style={{ 
-            padding: '10px 15px', 
-            backgroundColor: '#4a90e2', 
-            color: 'white', 
-            border: 'none',
-            borderRadius: '4px',
-            marginTop: '10px',
-            cursor: isFunding ? 'not-allowed' : 'pointer'
-          }}
-        >
-          {isFunding ? 'Funding...' : 'Fund My Account with 50 XRP'}
-        </button>
+        {!accountError.startsWith('Error fetching') && (
+          <button
+            type="button"
+            onClick={fundWallet}
+            disabled={isFunding}
+            style={buttonStyle('primary', isFunding)}
+          >
+            {isFunding ? 'Funding...' : 'Fund My Account with 50 XRP'}
+          </button>
+        )}
       </div>
       
-      <p>
-        The XRPL requires accounts to be funded with a minimum reserve of XRP before they can be used.
-        Click the button above to fund your account with 50 XRP from the master test account.
-      </p>
+      {!accountError.startsWith('Error fetching') && (
+        <p>
+          The XRPL requires accounts to be funded with a minimum reserve of XRP before they can be used.
+          Click the button above to fund your account with 50 XRP from the master test account.
+        </p>
+      )}
     </div>;
   }
   
   if (pet) {
     return (
       <div style={{ maxWidth: '600px', margin: '0 auto', padding: '20px' }}>
-        <h1>Your Pet</h1>
+        <h1 ref={headingRef} tabIndex={-1}>Your Pet</h1>
         
         <div style={{ 
-          border: '1px solid #ccc', 
+          border: `1px solid ${colors.border}`, 
           borderRadius: '8px', 
           padding: '20px', 
           marginBottom: '20px' 
         }}>
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px' }}>
-            <div style={{
+            <div aria-hidden="true" style={{
               width: '100px',
               height: '100px',
               borderRadius: '50%',
@@ -364,66 +429,24 @@ export default function Pet({ wallet }: PetProps) {
             }}></div>
             
             <div>
-              <h2>Creature #{pet.id.substring(0, 8)}...</h2>
+              <h2>Creature #{shortId(pet.id)}...</h2>
               <p>DNA: {pet.dna.substring(0, 10)}...</p>
             </div>
           </div>
           
           <h3>Stats</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div>
-              <p>Strength: {pet.stats.strength}</p>
-              <div style={{ height: '10px', background: '#eee', borderRadius: '5px' }}>
-                <div style={{ 
-                  height: '100%', 
-                  width: `${pet.stats.strength}%`, 
-                  background: '#ff6b6b', 
-                  borderRadius: '5px' 
-                }}></div>
-              </div>
-            </div>
-            
-            <div>
-              <p>Speed: {pet.stats.speed}</p>
-              <div style={{ height: '10px', background: '#eee', borderRadius: '5px' }}>
-                <div style={{ 
-                  height: '100%', 
-                  width: `${pet.stats.speed}%`, 
-                  background: '#4ecdc4', 
-                  borderRadius: '5px' 
-                }}></div>
-              </div>
-            </div>
-            
-            <div>
-              <p>Intelligence: {pet.stats.intelligence}</p>
-              <div style={{ height: '10px', background: '#eee', borderRadius: '5px' }}>
-                <div style={{ 
-                  height: '100%', 
-                  width: `${pet.stats.intelligence}%`, 
-                  background: '#a3a1ff', 
-                  borderRadius: '5px' 
-                }}></div>
-              </div>
-            </div>
-            
-            <div>
-              <p>Endurance: {pet.stats.endurance}</p>
-              <div style={{ height: '10px', background: '#eee', borderRadius: '5px' }}>
-                <div style={{ 
-                  height: '100%', 
-                  width: `${pet.stats.endurance}%`, 
-                  background: '#ffd166', 
-                  borderRadius: '5px' 
-                }}></div>
-              </div>
-            </div>
+            <StatMeter label="Strength" value={pet.stats.strength} color="#9b1c1c" />
+            <StatMeter label="Speed" value={pet.stats.speed} color="#0f766e" />
+            <StatMeter label="Intelligence" value={pet.stats.intelligence} color="#3730a3" />
+            <StatMeter label="Endurance" value={pet.stats.endurance} color="#92400e" />
           </div>
         </div>
         
-        <button 
+        <button
+          type="button"
           onClick={() => setPet(null)}
-          style={{ padding: '10px 20px', fontSize: '16px' }}
+          style={buttonStyle('neutral')}
         >
           Back to Eggs
         </button>
@@ -433,43 +456,42 @@ export default function Pet({ wallet }: PetProps) {
   
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto', padding: '20px' }}>
-      <h1>Your Eggs</h1>
+      <h1 ref={headingRef} tabIndex={-1}>Your Eggs</h1>
+
+      {actionError && (
+        <div role="alert" style={{ ...alertStyle, marginBottom: '16px' }}>{actionError}</div>
+      )}
+      {notice && (
+        <div role="status" style={{ ...statusStyle, marginBottom: '16px' }}>{notice}</div>
+      )}
       
       <div style={{ marginBottom: '20px' }}>
-        <button 
+        <button
+          type="button"
           onClick={handleMintEgg}
           disabled={loading}
-          style={{ 
-            padding: '10px 20px', 
-            fontSize: '16px', 
-            marginBottom: '15px',
-            position: 'relative',
-            backgroundColor: loading ? '#f0f0f0' : '#4a90e2',
-            color: loading ? '#888' : 'white',
-            border: 'none',
-            borderRadius: '4px',
-            cursor: loading ? 'not-allowed' : 'pointer'
-          }}
+          aria-describedby="mint-hint"
+          style={buttonStyle('primary', loading)}
         >
           {loading ? 'Minting...' : 'Mint Test Egg NFT'}
         </button>
         
         {mintingStatus && (
-          <div style={{ 
+          <div role="status" style={{ 
             marginTop: '10px', 
             padding: '10px', 
             backgroundColor: '#f8f9fa', 
-            borderLeft: '4px solid #4a90e2',
-            borderRadius: '4px'
+            borderLeft: `4px solid ${colors.primary}`,
+            borderRadius: '4px',
+            color: colors.text
           }}>
-            <p style={{ margin: 0, fontSize: '14px' }}>
-              <span style={{ display: 'inline-block', marginRight: '8px' }}>⏳</span>
+            <p style={{ margin: 0, fontSize: '16px' }}>
               {mintingStatus}
             </p>
           </div>
         )}
         
-        <p style={{ color: '#666', fontSize: '14px', marginTop: '10px' }}>
+        <p id="mint-hint" style={{ color: colors.muted, fontSize: '16px', marginTop: '10px' }}>
           This button directly mints an egg NFT for testing. In the real game, NFTs are minted after payment.
         </p>
       </div>
@@ -481,68 +503,60 @@ export default function Pet({ wallet }: PetProps) {
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px' }}>
           {nfts.map((nft) => (
-            <div key={nft.NFTokenID} style={{ 
-              border: nft.isNew ? '2px solid #4caf50' : '1px solid #ccc', 
-              borderRadius: '8px', 
-              padding: '15px', 
-              textAlign: 'center',
-              width: '150px',
-              position: 'relative',
-              boxShadow: nft.isNew ? '0 0 10px rgba(76, 175, 80, 0.5)' : 'none',
-              animation: nft.isNew ? 'pulse 2s infinite' : 'none'
-            }}>
+            <div
+              key={nft.NFTokenID}
+              className={nft.isNew ? 'egg-new' : undefined}
+              style={{ 
+                border: nft.isNew ? `2px solid ${colors.action}` : `1px solid ${colors.border}`, 
+                borderRadius: '8px', 
+                padding: '15px', 
+                textAlign: 'center',
+                width: '170px',
+                position: 'relative'
+              }}
+            >
               {nft.isNew && (
-                <div style={{
+                <span style={{
                   position: 'absolute',
                   top: '-10px',
                   right: '-10px',
-                  backgroundColor: '#4caf50',
-                  color: 'white',
-                  borderRadius: '50%',
-                  width: '24px',
-                  height: '24px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  backgroundColor: colors.action,
+                  color: colors.onPrimary,
+                  borderRadius: '999px',
+                  padding: '2px 8px',
                   fontSize: '12px',
                   fontWeight: 'bold'
                 }}>
                   New
-                </div>
+                </span>
               )}
               
-              <div style={{
+              <div aria-hidden="true" style={{
                 width: '80px',
                 height: '80px',
                 borderRadius: '50%',
                 background: nft.isNew 
-                  ? 'linear-gradient(45deg, #a8e063, #56ab2f)' 
-                  : 'linear-gradient(45deg, #f9c5d1, #9795ef)',
-                margin: '0 auto 15px',
-                transition: 'all 0.3s ease'
+                  ? 'linear-gradient(45deg, #a8e063, #1b5e20)' 
+                  : 'linear-gradient(45deg, #f9c5d1, #3730a3)',
+                margin: '0 auto 15px'
               }}></div>
               
               <p style={{ 
                 fontWeight: nft.isNew ? 'bold' : 'normal',
-                color: nft.isNew ? '#2e7d32' : 'inherit' 
+                color: nft.isNew ? colors.success : colors.text
               }}>
-                NFT ID: {nft.NFTokenID.substring(0, 8)}...
+                NFT ID: {shortId(nft.NFTokenID)}...
               </p>
               
-              <button 
-                onClick={() => handleHatch(nft.NFTokenID)} 
+              <button
+                type="button"
+                onClick={() => handleHatch(nft.NFTokenID)}
                 disabled={hatching && selectedNFT === nft.NFTokenID}
-                style={{
-                  backgroundColor: nft.isNew ? '#4caf50' : '#4a90e2',
-                  color: 'white',
-                  border: 'none',
-                  padding: '8px 12px',
-                  borderRadius: '4px',
-                  cursor: (hatching && selectedNFT === nft.NFTokenID) ? 'not-allowed' : 'pointer',
-                  opacity: (hatching && selectedNFT === nft.NFTokenID) ? 0.7 : 1
-                }}
+                style={buttonStyle(nft.isNew ? 'action' : 'primary', hatching && selectedNFT === nft.NFTokenID)}
               >
-                {hatching && selectedNFT === nft.NFTokenID ? 'Hatching...' : 'Hatch Egg'}
+                {hatching && selectedNFT === nft.NFTokenID
+                  ? `Hatching egg ${shortId(nft.NFTokenID)}`
+                  : `Hatch egg ${shortId(nft.NFTokenID)}`}
               </button>
             </div>
           ))}
@@ -552,20 +566,11 @@ export default function Pet({ wallet }: PetProps) {
       <div style={{ marginTop: '20px', padding: '15px', background: '#f8f9fa', borderRadius: '5px' }}>
         <h3>XRPL Integration</h3>
         <p>These are actual NFTs stored on the XRPL ledger.</p>
-        <p style={{ marginTop: '10px', fontSize: '0.9em', color: '#666' }}>
+        <p style={{ marginTop: '10px', fontSize: '16px', color: colors.muted }}>
           When minting NFTs directly, we use the connected wallet's funds to pay the transaction fee.
           In a production environment, this would happen on the backend after purchase verification.
         </p>
       </div>
-      
-      {/* Add some styling for the pulse animation */}
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes pulse {
-          0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7); }
-          70% { box-shadow: 0 0 0 10px rgba(76, 175, 80, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
-        }
-      `}} />
     </div>
   );
 }

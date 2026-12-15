@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import type { Wallet } from '../xrpl-direct';
 import { createTestWallet, buyEgg, getAccountInfo, loadStoredWallet } from '../xrpl-direct';
+import { alertStyle, buttonStyle, colors, statusStyle } from '../a11y/styles';
 
 interface EggShopProps {
   onWallet: (wallet: Wallet) => void;
@@ -8,7 +9,8 @@ interface EggShopProps {
 
 export default function EggShop({ onWallet }: EggShopProps) {
   const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<React.ReactNode>('');
+  const [error, setError] = useState<ReactNode>('');
+  const [notice, setNotice] = useState<string>('');
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [balance, setBalance] = useState<string>('0');
   const [buying, setBuying] = useState<boolean>(false);
@@ -49,6 +51,7 @@ export default function EggShop({ onWallet }: EggShopProps) {
     try {
       setIsFunding(true);
       setError('');
+      setNotice('');
       setBalance('Funding...');
       
       // Import the fundAccount function from xrpl-direct
@@ -60,12 +63,7 @@ export default function EggShop({ onWallet }: EggShopProps) {
       // Refresh balance after funding
       await fetchBalance(wallet.address);
       
-      // Show success message
-      setError(
-        <div style={{ color: 'green', marginBottom: '10px' }}>
-          Successfully funded your wallet with 25 XRP!
-        </div>
-      );
+      setNotice('Funded your wallet with 25 XRP.');
     } catch (err: any) {
       console.error('Failed to fund wallet:', err);
       
@@ -74,9 +72,9 @@ export default function EggShop({ onWallet }: EggShopProps) {
       const formattedError = (
         <>
           <strong>Funding Error:</strong>
-          <div style={{ color: 'red', marginBottom: '10px' }}>{errorLines[0]}</div>
+          <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
           {errorLines.length > 1 && (
-            <div style={{ fontSize: '0.9em', color: '#666', whiteSpace: 'pre-wrap', textAlign: 'left' }}>
+            <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
               {errorLines.slice(1).join('\n')}
             </div>
           )}
@@ -92,6 +90,7 @@ export default function EggShop({ onWallet }: EggShopProps) {
   const fetchBalance = async (address: string) => {
     try {
       setError('');
+      setNotice('');
       // Create a temporary wallet object with just the address
       const tempWallet: Wallet = { address, seed: '' };
       const accountData = await getAccountInfo(tempWallet);
@@ -116,21 +115,14 @@ export default function EggShop({ onWallet }: EggShopProps) {
         // Special handling for account not found - offer to fund
         const formattedError = (
           <>
-            <div style={{ color: 'orange', marginBottom: '10px' }}>
+            <div style={{ marginBottom: '10px' }}>
               This account doesn't exist on the XRPL yet. It needs to be funded with XRP.
             </div>
-            <button 
+            <button
+              type="button"
               onClick={fundCurrentWallet}
               disabled={isFunding}
-              style={{ 
-                padding: '5px 10px', 
-                marginTop: '10px',
-                backgroundColor: '#4a90e2',
-                color: 'white',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: isFunding ? 'not-allowed' : 'pointer'
-              }}
+              style={buttonStyle('primary', isFunding)}
             >
               {isFunding ? 'Funding...' : 'Fund with 25 XRP'}
             </button>
@@ -143,9 +135,9 @@ export default function EggShop({ onWallet }: EggShopProps) {
         const formattedError = (
           <>
             <strong>XRPL Balance Error:</strong>
-            <div style={{ color: 'red', marginBottom: '10px' }}>{errorLines[0]}</div>
+            <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
             {errorLines.length > 1 && (
-              <div style={{ fontSize: '0.9em', color: '#666', whiteSpace: 'pre-wrap', textAlign: 'left' }}>
+              <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
                 {errorLines.slice(1).join('\n')}
               </div>
             )}
@@ -164,6 +156,7 @@ export default function EggShop({ onWallet }: EggShopProps) {
     try {
       setLoading(true);
       setError('');
+      setNotice('');
       
       // Create a test wallet on XRPL
       const newWallet = await createTestWallet();
@@ -178,9 +171,9 @@ export default function EggShop({ onWallet }: EggShopProps) {
       const formattedError = (
         <>
           <strong>XRPL Connection Error:</strong>
-          <div style={{ color: 'red', marginBottom: '10px' }}>{errorLines[0]}</div>
+          <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
           {errorLines.length > 1 && (
-            <div style={{ fontSize: '0.9em', color: '#666', whiteSpace: 'pre-wrap', textAlign: 'left' }}>
+            <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
               {errorLines.slice(1).join('\n')}
             </div>
           )}
@@ -196,13 +189,14 @@ export default function EggShop({ onWallet }: EggShopProps) {
   
   const handleBuyEgg = async (eggType: string, priceXRP: string) => {
     if (!wallet) {
-      alert('Please connect a wallet first');
+      setError('Connect a test wallet before buying an egg.');
       return;
     }
     
     try {
       setBuying(true);
       setError('');
+      setNotice('');
       
       // Buy the egg via XRPL transaction
       const result = await buyEgg(wallet, priceXRP);
@@ -211,7 +205,7 @@ export default function EggShop({ onWallet }: EggShopProps) {
       // Refresh balance after purchase
       await fetchBalance(wallet.address);
       
-      alert(`Successfully purchased a ${eggType} egg! Check your NFTs soon.`);
+      setNotice(`Purchased a ${eggType} egg. Check your NFTs soon.`);
     } catch (err: any) {
       console.error('Failed to buy egg:', err);
       
@@ -220,9 +214,9 @@ export default function EggShop({ onWallet }: EggShopProps) {
       const formattedError = (
         <>
           <strong>XRPL Transaction Error:</strong>
-          <div style={{ color: 'red', marginBottom: '10px' }}>{errorLines[0]}</div>
+          <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
           {errorLines.length > 1 && (
-            <div style={{ fontSize: '0.9em', color: '#666', whiteSpace: 'pre-wrap', textAlign: 'left' }}>
+            <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
               {errorLines.slice(1).join('\n')}
             </div>
           )}
@@ -235,17 +229,20 @@ export default function EggShop({ onWallet }: EggShopProps) {
     }
   };
   
+  const buyDisabled = !wallet || buying;
+
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto', padding: '20px' }}>
-      <h1>Creature Crafter - Egg Shop</h1>
+      <h1 tabIndex={-1}>Creature Crafter - Egg Shop</h1>
       
       <div style={{ marginBottom: '20px' }}>
         <h2>Connect Your Wallet</h2>
         {!wallet ? (
-          <button 
-            onClick={connectWallet} 
+          <button
+            type="button"
+            onClick={connectWallet}
             disabled={loading}
-            style={{ padding: '10px 20px', fontSize: '16px', marginRight: '10px' }}
+            style={buttonStyle('primary', loading)}
           >
             {loading ? 'Connecting...' : 'Connect Test Wallet'}
           </button>
@@ -255,20 +252,26 @@ export default function EggShop({ onWallet }: EggShopProps) {
             <p><strong>Balance:</strong> {balance} XRP</p>
           </div>
         )}
-        {error && <p style={{ color: 'red' }}>{error}</p>}
+        {error && <div role="alert" style={alertStyle}>{error}</div>}
+        {notice && <div role="status" style={{ ...statusStyle, marginTop: '10px' }}>{notice}</div>}
       </div>
       
       <div>
         <h2>Available Eggs</h2>
+        {!wallet && (
+          <p id="buy-hint" style={{ color: colors.muted }}>
+            Connect a test wallet before buying an egg.
+          </p>
+        )}
         <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
           <div style={{ 
-            border: '1px solid #ccc', 
+            border: `1px solid ${colors.border}`, 
             borderRadius: '8px', 
             padding: '15px', 
             textAlign: 'center',
             width: '150px'
           }}>
-            <div style={{
+            <div aria-hidden="true" style={{
               width: '80px',
               height: '80px',
               borderRadius: '50%',
@@ -277,22 +280,25 @@ export default function EggShop({ onWallet }: EggShopProps) {
             }}></div>
             <h3>Fire Egg</h3>
             <p>10 XRP</p>
-            <button 
-              onClick={() => handleBuyEgg('Fire', '10')} 
-              disabled={!wallet || buying}
+            <button
+              type="button"
+              onClick={() => handleBuyEgg('Fire', '10')}
+              disabled={buyDisabled}
+              aria-describedby={!wallet ? 'buy-hint' : undefined}
+              style={buttonStyle('primary', buyDisabled)}
             >
-              {buying ? 'Buying...' : 'Buy Egg'}
+              {buying ? 'Buying Fire Egg' : 'Buy Fire Egg'}
             </button>
           </div>
           
           <div style={{ 
-            border: '1px solid #ccc', 
+            border: `1px solid ${colors.border}`, 
             borderRadius: '8px', 
             padding: '15px', 
             textAlign: 'center',
             width: '150px'
           }}>
-            <div style={{
+            <div aria-hidden="true" style={{
               width: '80px',
               height: '80px',
               borderRadius: '50%',
@@ -301,22 +307,25 @@ export default function EggShop({ onWallet }: EggShopProps) {
             }}></div>
             <h3>Water Egg</h3>
             <p>5 XRP</p>
-            <button 
-              onClick={() => handleBuyEgg('Water', '5')} 
-              disabled={!wallet || buying}
+            <button
+              type="button"
+              onClick={() => handleBuyEgg('Water', '5')}
+              disabled={buyDisabled}
+              aria-describedby={!wallet ? 'buy-hint' : undefined}
+              style={buttonStyle('primary', buyDisabled)}
             >
-              {buying ? 'Buying...' : 'Buy Egg'}
+              {buying ? 'Buying Water Egg' : 'Buy Water Egg'}
             </button>
           </div>
           
           <div style={{ 
-            border: '1px solid #ccc', 
+            border: `1px solid ${colors.border}`, 
             borderRadius: '8px', 
             padding: '15px', 
             textAlign: 'center',
             width: '150px'
           }}>
-            <div style={{
+            <div aria-hidden="true" style={{
               width: '80px',
               height: '80px',
               borderRadius: '50%',
@@ -325,11 +334,14 @@ export default function EggShop({ onWallet }: EggShopProps) {
             }}></div>
             <h3>Earth Egg</h3>
             <p>8 XRP</p>
-            <button 
-              onClick={() => handleBuyEgg('Earth', '8')} 
-              disabled={!wallet || buying}
+            <button
+              type="button"
+              onClick={() => handleBuyEgg('Earth', '8')}
+              disabled={buyDisabled}
+              aria-describedby={!wallet ? 'buy-hint' : undefined}
+              style={buttonStyle('primary', buyDisabled)}
             >
-              {buying ? 'Buying...' : 'Buy Egg'}
+              {buying ? 'Buying Earth Egg' : 'Buy Earth Egg'}
             </button>
           </div>
         </div>
@@ -345,13 +357,13 @@ export default function EggShop({ onWallet }: EggShopProps) {
             <h4>Your Wallet Details</h4>
             <p><strong>Address:</strong> {wallet.address}</p>
             <p><strong>Seed (Private Key):</strong> {wallet.seed}</p>
-            <p style={{ fontSize: '0.9em', color: '#666' }}>
+            <p style={{ fontSize: '0.9em', color: colors.muted }}>
               In a production app, this seed would be securely stored in the device's secure keychain.
             </p>
           </div>
         )}
         
-        <p style={{ marginTop: '10px', fontSize: '0.9em', color: '#666' }}>
+        <p style={{ marginTop: '10px', fontSize: '0.9em', color: colors.muted }}>
           Note: If you see connection errors, make sure the proxy server is running.
         </p>
         <pre style={{ margin: '5px 0', padding: '5px', background: '#eee', fontSize: '0.9em' }}>

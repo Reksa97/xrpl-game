@@ -61,12 +61,12 @@ export default function XrplConnectionTest() {
       backgroundColor: '#f8f8f8',
       maxWidth: '800px'
     }}>
-      <h2>XRPL Connection Test</h2>
+      <h1 tabIndex={-1}>XRPL Connection Test</h1>
       
-      <div style={{ marginBottom: '20px' }}>
+      <div style={{ marginBottom: '20px' }} aria-live="polite">
         <strong>Status: </strong>
         <span style={{ 
-          color: status.includes('successful') ? 'green' : status.includes('Testing') ? 'blue' : 'red',
+          color: status.includes('successful') ? '#14532d' : status.includes('Testing') ? '#0b3d91' : '#9b1c1c',
           fontWeight: 'bold'
         }}>
           {status}
@@ -74,11 +74,12 @@ export default function XrplConnectionTest() {
       </div>
       
       {error && (
-        <div style={{ 
+        <div role="alert" style={{ 
           marginBottom: '20px',
           padding: '10px',
-          backgroundColor: '#ffeeee',
-          border: '1px solid #ffcccc',
+          backgroundColor: '#fdecea',
+          color: '#7f1d1d',
+          border: '1px solid #7f1d1d',
           borderRadius: '4px'
         }}>
           <strong>Error: </strong>
@@ -88,36 +89,36 @@ export default function XrplConnectionTest() {
       
       {serverInfo && (
         <div>
-          <h3>Server Information</h3>
-          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+          <h2 id="server-info-heading">Server Information</h2>
+          <table aria-labelledby="server-info-heading" style={{ borderCollapse: 'collapse', width: '100%' }}>
             <tbody>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Server State</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.server_state}</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Server State</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.server_state}</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Version</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.build_version}</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Version</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.build_version}</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Complete Ledgers</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.complete_ledgers}</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Complete Ledgers</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.complete_ledgers}</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Uptime</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.uptime} seconds</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Uptime</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.uptime} seconds</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Peer Count</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.peers}</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Peer Count</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.peers}</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Load Factor</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.load_factor}</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Load Factor</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.load_factor}</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #ddd', padding: '8px', fontWeight: 'bold' }}>Server Time</td>
-                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{serverInfo.time}</td>
+                <th scope="row" style={{ border: '1px solid #454545', padding: '8px', textAlign: 'left' }}>Server Time</th>
+                <td style={{ border: '1px solid #454545', padding: '8px' }}>{serverInfo.time}</td>
               </tr>
             </tbody>
           </table>
