@@ -10,6 +10,33 @@ export interface Wallet {
   seed: string;
 }
 
+export interface AccountData {
+  Account?: string;
+  Balance: string;
+}
+
+export interface OwnedNFT {
+  NFTokenID: string;
+  URI?: string;
+  Issuer?: string;
+  SerialNumber?: number;
+  Flags?: number;
+}
+
+interface ProxyResult {
+  account_data?: AccountData;
+  account_nfts?: OwnedNFT[];
+  error?: string;
+  error_message?: string;
+  info?: { server_state?: string };
+}
+
+interface ProxyPayload {
+  error?: unknown;
+  error_message?: string;
+  result?: ProxyResult;
+}
+
 function errorText(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -95,8 +122,8 @@ class XrplClient {
   // Send a request to the XRPL
   async request(
     command: string,
-    params: Record<string, any> = {}
-  ): Promise<any> {
+    params: Record<string, unknown> = {}
+  ): Promise<ProxyPayload> {
     if (!this.connected) {
       await this.connect();
     }
@@ -117,12 +144,12 @@ class XrplClient {
       });
 
       if (!response.ok) {
-        const errorText = await response.text().catch(() => "No error text");
-        console.error(`HTTP error ${response.status}: ${errorText}`);
+        const bodyText = await response.text().catch(() => "No error text");
+        console.error(`HTTP error ${response.status}: ${bodyText}`);
         throw new Error(`HTTP error ${response.status}`);
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ProxyPayload;
 
       // Check for error in the response
       if (data.error) {
@@ -179,7 +206,7 @@ export async function getClient(): Promise<XrplClient> {
     }
 
     return client;
-  } catch (error: any) {
+  } catch (error: unknown) {
     // Provide helpful troubleshooting information
     const helpMessage = `
 Troubleshooting steps:
@@ -188,7 +215,7 @@ Troubleshooting steps:
 3. Check server.js logs for any errors
 `;
 
-    if (error.message) {
+    if (error instanceof Error && error.message) {
       error.message += "\n\n" + helpMessage;
     }
 
@@ -488,7 +515,7 @@ export async function getMasterWallet(): Promise<Wallet> {
 }
 
 // Get account info
-export async function getAccountInfo(wallet: Wallet): Promise<any> {
+export async function getAccountInfo(wallet: Wallet): Promise<AccountData> {
   try {
     // Get actual account info from XRPL
     const client = await getClient();
@@ -716,7 +743,7 @@ export async function buyEgg(wallet: Wallet, priceXRP = "10"): Promise<any> {
 }
 
 // Get owned NFTs
-export async function getOwnedNFTs(wallet: Wallet): Promise<any[]> {
+export async function getOwnedNFTs(wallet: Wallet): Promise<OwnedNFT[]> {
   try {
     // Check if account exists first
     try {

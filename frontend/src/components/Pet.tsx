@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Wallet } from '../xrpl-direct';
 import { getOwnedNFTs, mintNFT } from '../xrpl-direct';
-import { petStatsFromDna } from '../game/stats';
+import { petStatsFromDna, type PetStats } from '../game/stats';
 import { alertStyle, buttonStyle, colors, statusStyle } from '../a11y/styles';
 import { errorText, isAccountMissing } from '../errors';
 
@@ -51,6 +51,12 @@ interface PetProps {
   wallet: Wallet;
 }
 
+interface HatchedPet {
+  id: string;
+  dna: string;
+  stats: PetStats;
+}
+
 interface NFT {
   NFTokenID: string;
   URI?: string;
@@ -65,7 +71,7 @@ export default function Pet({ wallet }: PetProps) {
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedNFT, setSelectedNFT] = useState<string | null>(null);
   const [hatching, setHatching] = useState<boolean>(false);
-  const [pet, setPet] = useState<any>(null);
+  const [pet, setPet] = useState<HatchedPet | null>(null);
   const [mintingStatus, setMintingStatus] = useState<string>('');
   const [lastMintedTokenId, setLastMintedTokenId] = useState<string | null>(null);
   const prevNftCountRef = useRef<number>(0);

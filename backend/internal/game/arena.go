@@ -62,10 +62,3 @@ func battle(challenger, opponent *Pet, intn func(n int) int) BattleResult {
 		Rounds:  rounds,
 	}
 }
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
