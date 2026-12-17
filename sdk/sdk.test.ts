@@ -205,7 +205,111 @@ describe("CreatureCrafterSDK with a mocked ledger", () => {
 
   it("encodes strings as hex", () => {
     const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    expect(sdk.stringToHex("")).toBe("");
     expect(sdk.stringToHex("ab")).toBe("6162");
+    expect(sdk.stringToHex("A")).toBe("41");
+    expect(sdk.stringToHex("é")).toBe("E9");
+  });
+
+  it("reads a zero balance and rejects a faucet that fails before submit", async () => {
+    const fake = ledger();
+    fake.client.request = async (req) => {
+      fake.calls.requests.push(req);
+      return { result: { account_data: { Balance: "0" } } };
+    };
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+    await expect(sdk.getBalance("rTest")).resolves.toBe("0");
+
+    const closed = new CreatureCrafterSDK("testnet", {
+      ...ledger().client,
+      fundWallet: async () => {
+        throw new Error("faucet closed");
+      },
+    });
+    await expect(closed.createTestWallet()).rejects.toThrow("faucet closed");
+  });
+
+  it("uses the default egg price and mint flags when submit is refused", async () => {
+    const prepared: Array<Record<string, unknown>> = [];
+    const sdk = new CreatureCrafterSDK("testnet", {
+      isConnected: () => true,
+      connect: async () => {},
+      disconnect: async () => {},
+      fundWallet: async () => ({ wallet: Wallet.generate() }),
+      autofill: async (tx) => {
+        prepared.push({ ...tx });
+        return tx;
+      },
+      submitAndWait: async () => {
+        throw new Error("refusing to submit");
+      },
+      request: async () => ({ result: {} }),
+    });
+    const wallet = Wallet.generate();
+
+    await expect(sdk.buyEgg(wallet, wallet.address)).rejects.toThrow("refusing to submit");
+    await expect(sdk.mintNFT(wallet, "ab")).rejects.toThrow("refusing to submit");
+    expect(prepared[0]).toMatchObject({
+      TransactionType: "Payment",
+      Amount: "10000000",
+      Destination: wallet.address,
+    });
+    expect(prepared[1]).toMatchObject({
+      TransactionType: "NFTokenMint",
+      URI: "6162",
+      Flags: 8,
+      TransferFee: 0,
+      NFTokenTaxon: 0,
+    });
+  });
+
+  it("reports a matchmaker body that cannot be read", async () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new Error("   ");
+        },
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: invalid response"
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw "offline";
+      })
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: offline"
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ victory: false, reward: Number.NaN }),
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: invalid response"
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        json: async () => ({}),
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: request failed"
+    );
   });
 
   it("disconnects an open client", async () => {

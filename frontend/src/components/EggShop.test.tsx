@@ -138,6 +138,16 @@ describe("Egg shop", () => {
     expect(screen.getByText(/Not funded/)).toBeInTheDocument();
   });
 
+  it("stays on the connect button when the stored wallet cannot be read", async () => {
+    xrplMock.loadStoredWallet.mockRejectedValue(new Error("storage blocked"));
+    renderShop();
+
+    expect(await screen.findByRole("button", { name: "Connect Test Wallet" })).toBeEnabled();
+    await waitFor(() => expect(xrplMock.loadStoredWallet).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(xrplMock.buyEgg).not.toHaveBeenCalled();
+  });
+
   it("shows a thrown string instead of crashing the shop", async () => {
     xrplMock.createTestWallet.mockRejectedValue("proxy offline");
     const user = userEvent.setup();

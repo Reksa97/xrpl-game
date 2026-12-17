@@ -112,6 +112,69 @@ describe("Connection status", () => {
     expect(window.clearInterval).toHaveBeenCalled();
   });
 
+  it("shows an unreadable proxy body and retries after the delay", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new Error("not json");
+        },
+      })),
+    );
+    const { unmount } = render(<ConnectionStatus />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Proxy error: not json");
+    unmount();
+
+    const timers: Array<() => void> = [];
+    const realTimeout = window.setTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (timeout === 5000 && typeof handler === "function") {
+        timers.push(() => {
+          handler();
+        });
+        return 1;
+      }
+      return realTimeout(handler, timeout, ...args);
+    }) as typeof window.setTimeout);
+
+    let calls = 0;
+    let release: () => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error("Proxy down");
+        }
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            result: { info: { server_state: "full", complete_ledgers: "3-4" } },
+          }),
+        };
+      }),
+    );
+    render(<ConnectionStatus />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Proxy down");
+    expect(timers.length).toBeGreaterThan(0);
+    timers[timers.length - 1]();
+    expect(await screen.findByRole("status")).toHaveTextContent(/Attempts: 1/);
+    expect(screen.getByRole("status")).toHaveTextContent(/connecting/i);
+    release();
+    expect(await screen.findByText(/Server: full/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).not.toHaveTextContent(/Attempts/);
+  });
+
   it("does not mark the proxy connected after the view is gone", async () => {
     let respond: (value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void =
       () => {};

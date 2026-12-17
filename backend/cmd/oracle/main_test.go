@@ -32,6 +32,20 @@ func TestMintRejectsInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestMintAcceptsAnEmptyObjectWithoutSubmitting(t *testing.T) {
+	rec := post("/mint", `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]bool
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !body["success"] {
+		t.Fatalf("body = %s", rec.Body.String())
+	}
+}
+
 func TestMintAcceptsPayloadWithoutSubmitting(t *testing.T) {
 	rec := post("/mint", `{"address":"rTest","payment_tx":"unchecked"}`)
 	if rec.Code != http.StatusOK {
@@ -50,6 +64,23 @@ func TestHatchRejectsInvalidJSON(t *testing.T) {
 	rec := post("/hatch", "{")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHatchAcceptsAnEmptyObject(t *testing.T) {
+	rec := post("/hatch", `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var body HatchResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(body.DNA) {
+		t.Fatalf("dna = %q", body.DNA)
+	}
+	if body.TxHash != "simulated_tx_hash" {
+		t.Fatalf("tx hash = %q", body.TxHash)
 	}
 }
 

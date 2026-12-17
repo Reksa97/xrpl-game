@@ -47,6 +47,18 @@ func TestBattleLossKeepsBaseReward(t *testing.T) {
 	}
 }
 
+func TestBattleWinAtTheRoundCapKeepsTheIntelligenceBonus(t *testing.T) {
+	// One damage per swing. The challenger starts with more hit points, so
+	// neither pet is knocked out and the challenger still wins on the cap.
+	result := battle(pet("a", 1, 0, 25, 100), pet("b", 1, 0, 0, 0), zeroIntn)
+	if !result.Victory || result.Rounds != 20 || result.Winner.ID != "a" || result.Loser.ID != "b" {
+		t.Fatalf("result = %+v", result)
+	}
+	if result.Reward != 12 {
+		t.Fatalf("reward = %d, want 12", result.Reward)
+	}
+}
+
 func TestBattleStopsAfterTwentyRounds(t *testing.T) {
 	result := battle(pet("a", 1, 0, 0, 100), pet("b", 1, 0, 0, 100), zeroIntn)
 	if result.Victory {

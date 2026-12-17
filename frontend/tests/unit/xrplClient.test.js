@@ -149,5 +149,18 @@ describe('XRPL Client', () => {
         error_message: 'Ledger advancement failed'
       });
     });
+
+    it('treats HTTP 403 as a node that is not standalone', async () => {
+      const forbidden = new Error('forbidden');
+      forbidden.response = { status: 403 };
+      vi.spyOn(axios, 'post').mockRejectedValueOnce(forbidden);
+
+      await expect(xrplClient.advanceLedger()).resolves.toEqual({
+        result: {
+          status: 'non_standalone_mode',
+          info: 'Ledger advancement not available in non-standalone mode'
+        }
+      });
+    });
   });
 });
