@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Wallet } from "../xrpl-direct";
 import { claimReward } from "../xrpl-direct";
 import { buttonStyle, colors, alertStyle, statusStyle } from "../a11y/styles";
+import { errorText } from "../errors";
 
 interface BattleProps {
   wallet: Wallet;
@@ -41,9 +42,9 @@ export default function Battle({ wallet }: BattleProps) {
       const reward = victory ? Math.floor(Math.random() * 20) + 5 : 0;
 
       setResult({ victory, spark: reward });
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Battle failed:", err);
-      setActionError("Battle failed. Please try again.");
+      setActionError(errorText(err, "Battle failed. Please try again."));
     } finally {
       setBattling(false);
     }
@@ -63,8 +64,7 @@ export default function Battle({ wallet }: BattleProps) {
       setResult(null);
     } catch (err: unknown) {
       console.error("Failed to claim reward:", err);
-      const message = err instanceof Error ? err.message : "Failed to claim reward";
-      setActionError(message);
+      setActionError(errorText(err, "Failed to claim reward"));
     } finally {
       setClaiming(false);
     }

@@ -5,8 +5,7 @@ import Pet from "./components/Pet";
 import Battle from "./components/Battle";
 import ConnectionStatus from "./components/ConnectionStatus";
 import { buttonStyle } from "./a11y/styles";
-// @ts-ignore - JSX file without type definitions
-import XrplConnectionTest from "./xrpl-connection-test.jsx";
+import XrplConnectionTest from "./xrpl-connection-test";
 
 export default function App() {
   const [wallet, setWallet] = useState<Wallet | null>(null);

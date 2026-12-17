@@ -1,110 +1,154 @@
 import { useEffect, useState } from "react";
+import { errorText } from "../errors";
 
-// Only use the proxy to avoid CORS issues
 const PROXY_URL = "/api/xrpl-proxy";
-const PING_INTERVAL = 5000; // 5 seconds
+const PING_INTERVAL_MS = 5000;
+const RECONNECT_DELAY_MS = 5000;
 
-// Simple connection status component
+interface LedgerInfo {
+  server_state?: string;
+  complete_ledgers?: string;
+}
+
+interface ProxyPayload {
+  error?: unknown;
+  result?: {
+    info?: LedgerInfo;
+  };
+}
+
+type Status = "connecting" | "connected" | "disconnected";
+
+async function readProxy(signal: AbortSignal, failureName: "Proxy" | "Ping"): Promise<ProxyPayload> {
+  const response = await fetch(PROXY_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      method: "server_info",
+      params: [{}],
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`${failureName} error: ${response.status}`);
+  }
+
+  let payload: ProxyPayload;
+  try {
+    payload = (await response.json()) as ProxyPayload;
+  } catch (err) {
+    throw new Error(`Proxy error: ${errorText(err, "invalid JSON")}`);
+  }
+
+  if (payload.error) {
+    throw new Error(`XRPL error: ${errorText(payload.error)}`);
+  }
+
+  return payload;
+}
+
+function isAbort(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
 const ConnectionStatus: React.FC = () => {
-  const [status, setStatus] = useState<"connecting" | "connected" | "disconnected">(
-    "connecting",
-  );
-  const [lastResponse, setLastResponse] = useState<any>(null);
+  const [status, setStatus] = useState<Status>("connecting");
+  const [lastInfo, setLastInfo] = useState<LedgerInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reconnectCount, setReconnectCount] = useState(0);
 
   useEffect(() => {
-    let pingInterval: NodeJS.Timeout;
-    let reconnectTimeout: NodeJS.Timeout;
+    const controller = new AbortController();
+    let cancelled = false;
+    let pingInterval: number | null = null;
+    let reconnectTimeout: number | null = null;
+
+    const clearTimers = () => {
+      if (pingInterval !== null) {
+        window.clearInterval(pingInterval);
+        pingInterval = null;
+      }
+      if (reconnectTimeout !== null) {
+        window.clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+      }
+    };
+
+    const fail = (err: unknown) => {
+      if (cancelled || isAbort(err)) {
+        return;
+      }
+      if (pingInterval !== null) {
+        window.clearInterval(pingInterval);
+        pingInterval = null;
+      }
+      setStatus("disconnected");
+      setError(errorText(err));
+      if (reconnectTimeout !== null) {
+        return;
+      }
+      reconnectTimeout = window.setTimeout(() => {
+        reconnectTimeout = null;
+        if (cancelled) {
+          return;
+        }
+        setReconnectCount((prevCount) => prevCount + 1);
+        void checkConnection();
+      }, RECONNECT_DELAY_MS);
+    };
 
     const checkConnection = async () => {
       try {
+        if (cancelled) {
+          return;
+        }
         setStatus("connecting");
         setError(null);
 
-        // Use proxy connection - avoids CORS issues
-        console.log(`Checking connection via proxy: ${PROXY_URL}`);
-
-        const response = await fetch(PROXY_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            method: "server_info",
-            params: [{}],
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Proxy error: ${response.status}`);
+        const payload = await readProxy(controller.signal, "Proxy");
+        if (cancelled) {
+          return;
         }
 
-        const proxyResponse = await response.json();
-
-        if (proxyResponse.error) {
-          throw new Error(`XRPL error: ${proxyResponse.error}`);
-        }
-
-        console.log("Connection successful:", proxyResponse);
         setStatus("connected");
-        setLastResponse(proxyResponse);
+        setLastInfo(payload.result?.info ?? null);
         setReconnectCount(0);
+        if (reconnectTimeout !== null) {
+          window.clearTimeout(reconnectTimeout);
+          reconnectTimeout = null;
+        }
 
-        // Set up periodic pings
-        pingInterval = setInterval(async () => {
-          try {
-            const pingResponse = await fetch(PROXY_URL, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                method: "server_info",
-                params: [{}],
-              }),
+        if (pingInterval !== null) {
+          window.clearInterval(pingInterval);
+        }
+        pingInterval = window.setInterval(() => {
+          void readProxy(controller.signal, "Ping")
+            .then((ping) => {
+              if (!cancelled) {
+                setLastInfo(ping.result?.info ?? null);
+              }
+            })
+            .catch((pingError: unknown) => {
+              fail(pingError);
             });
-
-            if (pingResponse.ok) {
-              const data = await pingResponse.json();
-              setLastResponse(data);
-            } else {
-              throw new Error(`Ping error: ${pingResponse.status}`);
-            }
-          } catch (error) {
-            console.error("Ping failed:", error);
-            setStatus("disconnected");
-            setError(error instanceof Error ? error.message : String(error));
-          }
-        }, PING_INTERVAL);
-      } catch (error) {
-        console.error("Connection failed:", error);
-        setStatus("disconnected");
-        setError(error instanceof Error ? error.message : String(error));
-
-        // Schedule a reconnection attempt
-        reconnectTimeout = setTimeout(() => {
-          setReconnectCount((prevCount) => prevCount + 1);
-          checkConnection();
-        }, 5000);
+        }, PING_INTERVAL_MS);
+      } catch (connectionError) {
+        fail(connectionError);
       }
     };
 
-    // Initial connection check
-    checkConnection();
+    void checkConnection();
 
-    // Cleanup on unmount
     return () => {
-      if (pingInterval) {
-        clearInterval(pingInterval);
-      }
-      if (reconnectTimeout) {
-        clearTimeout(reconnectTimeout);
-      }
+      cancelled = true;
+      controller.abort();
+      clearTimers();
     };
   }, []);
 
-  // Color is a supplement to the status word, which is always in the text.
   const getStatusColor = () => {
     switch (status) {
       case "connected":
@@ -147,10 +191,10 @@ const ConnectionStatus: React.FC = () => {
         {error ? `. ${error}` : ""}
       </div>
 
-      {lastResponse && lastResponse.result && lastResponse.result.info && (
+      {lastInfo && (
         <div style={{ fontSize: "14px", marginTop: "6px" }}>
-          <div>Server: {lastResponse.result.info.server_state}</div>
-          <div>Ledgers: {lastResponse.result.info.complete_ledgers}</div>
+          <div>Server: {lastInfo.server_state}</div>
+          <div>Ledgers: {lastInfo.complete_ledgers}</div>
         </div>
       )}
     </section>

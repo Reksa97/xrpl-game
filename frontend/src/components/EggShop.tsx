@@ -2,6 +2,23 @@ import { useState, useEffect, type ReactNode } from 'react';
 import type { Wallet } from '../xrpl-direct';
 import { createTestWallet, buyEgg, getAccountInfo, loadStoredWallet } from '../xrpl-direct';
 import { alertStyle, buttonStyle, colors, statusStyle } from '../a11y/styles';
+import { errorLines, isAccountMissing } from '../errors';
+
+function ErrorDetail({ title, err }: { title: string; err: unknown }) {
+  const lines = errorLines(err);
+  const rest = lines.slice(1).join('\n');
+  return (
+    <>
+      <strong>{title}</strong>
+      <div style={{ marginBottom: '10px' }}>{lines[0]}</div>
+      {rest ? (
+        <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
+          {rest}
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 interface EggShopProps {
   onWallet: (wallet: Wallet) => void;
@@ -64,24 +81,10 @@ export default function EggShop({ onWallet }: EggShopProps) {
       await fetchBalance(wallet.address);
       
       setNotice('Funded your wallet with 25 XRP.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to fund wallet:', err);
-      
-      // Format error message
-      const errorLines = (err.message || 'Unknown error').split('\n');
-      const formattedError = (
-        <>
-          <strong>Funding Error:</strong>
-          <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
-          {errorLines.length > 1 && (
-            <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
-              {errorLines.slice(1).join('\n')}
-            </div>
-          )}
-        </>
-      );
-      
-      setError(formattedError);
+      setBalance('Not funded');
+      setError(<ErrorDetail title="Funding Error:" err={err} />);
     } finally {
       setIsFunding(false);
     }
@@ -98,20 +101,10 @@ export default function EggShop({ onWallet }: EggShopProps) {
       // Convert from drops to XRP
       const xrpBalance = (parseInt(accountData.Balance) / 1000000).toFixed(2);
       setBalance(xrpBalance);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to fetch balance:', err);
-      
-      // Check if this is an account not found error
-      const isAccountNotFound = err.message && (
-        err.message.includes('Account not found') || 
-        err.message.includes('actNotFound') ||
-        err.message.includes('needs to be funded')
-      );
-      
-      // Format error message
-      const errorLines = (err.message || 'Unknown error').split('\n');
-      
-      if (isAccountNotFound) {
+
+      if (isAccountMissing(err)) {
         // Special handling for account not found - offer to fund
         const formattedError = (
           <>
@@ -131,20 +124,7 @@ export default function EggShop({ onWallet }: EggShopProps) {
         
         setError(formattedError);
       } else {
-        // Generic error handling
-        const formattedError = (
-          <>
-            <strong>XRPL Balance Error:</strong>
-            <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
-            {errorLines.length > 1 && (
-              <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
-                {errorLines.slice(1).join('\n')}
-              </div>
-            )}
-          </>
-        );
-        
-        setError(formattedError);
+        setError(<ErrorDetail title="XRPL Balance Error:" err={err} />);
       }
       
       // Set a default balance for UI not to break
@@ -163,25 +143,9 @@ export default function EggShop({ onWallet }: EggShopProps) {
       console.log('Wallet created:', newWallet.address);
       setWallet(newWallet);
       onWallet(newWallet);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to connect wallet:', err);
-      
-      // Format the error message for better readability
-      const errorLines = (err.message || 'Unknown error').split('\n');
-      const formattedError = (
-        <>
-          <strong>XRPL Connection Error:</strong>
-          <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
-          {errorLines.length > 1 && (
-            <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
-              {errorLines.slice(1).join('\n')}
-            </div>
-          )}
-        </>
-      );
-      
-      // Set error as JSX element
-      setError(formattedError as any);
+      setError(<ErrorDetail title="XRPL Connection Error:" err={err} />);
     } finally {
       setLoading(false);
     }
@@ -206,24 +170,9 @@ export default function EggShop({ onWallet }: EggShopProps) {
       await fetchBalance(wallet.address);
       
       setNotice(`Purchased a ${eggType} egg. Check your NFTs soon.`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to buy egg:', err);
-      
-      // Format error message
-      const errorLines = (err.message || 'Unknown error').split('\n');
-      const formattedError = (
-        <>
-          <strong>XRPL Transaction Error:</strong>
-          <div style={{ marginBottom: '10px' }}>{errorLines[0]}</div>
-          {errorLines.length > 1 && (
-            <div style={{ fontSize: '0.9em', color: colors.muted, whiteSpace: 'pre-wrap', textAlign: 'left' }}>
-              {errorLines.slice(1).join('\n')}
-            </div>
-          )}
-        </>
-      );
-      
-      setError(formattedError);
+      setError(<ErrorDetail title="XRPL Transaction Error:" err={err} />);
     } finally {
       setBuying(false);
     }

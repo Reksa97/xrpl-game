@@ -3,6 +3,17 @@ import type { Wallet } from '../xrpl-direct';
 import { getOwnedNFTs, mintNFT } from '../xrpl-direct';
 import { petStatsFromDna } from '../game/stats';
 import { alertStyle, buttonStyle, colors, statusStyle } from '../a11y/styles';
+import { errorText, isAccountMissing } from '../errors';
+
+function accountErrorTitle(message: string): string {
+  if (message.startsWith('Error fetching')) {
+    return 'Could not load eggs';
+  }
+  if (message.startsWith('Failed to fund')) {
+    return 'Funding failed';
+  }
+  return 'Account Not Found';
+}
 
 function shortId(id: string): string {
   return id.slice(0, 8);
@@ -95,9 +106,9 @@ export default function Pet({ wallet }: PetProps) {
         await new Promise(resolve => setTimeout(resolve, 3000));
         await fetchNFTs();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to fund wallet:', err);
-      setAccountError(`Failed to fund account: ${err.message}`);
+      setAccountError(`Failed to fund account: ${errorText(err)}`);
     } finally {
       setIsFunding(false);
     }
@@ -115,13 +126,8 @@ export default function Pet({ wallet }: PetProps) {
       let ownedNFTs;
       try {
         ownedNFTs = await getOwnedNFTs(wallet);
-      } catch (nftError: any) {
-        // Check if it's an account not found error
-        if (nftError.message && (
-          nftError.message.includes('Account not found') ||
-          nftError.message.includes('actNotFound') ||
-          nftError.message.includes('needs to be funded')
-        )) {
+      } catch (nftError: unknown) {
+        if (isAccountMissing(nftError)) {
           setAccountError('Your account does not exist on the XRPL yet. It needs to be funded with XRP.');
           setNfts([]);
           return 'missing';
@@ -153,11 +159,10 @@ export default function Pet({ wallet }: PetProps) {
       prevNftCountRef.current = currentCount;
       setAccountError(null);
       return 'ok';
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to fetch NFTs:', err);
-      // Show error in UI
       setNfts([]);
-      setAccountError(`Error fetching NFTs: ${err.message}`);
+      setAccountError(`Error fetching NFTs: ${errorText(err)}`);
       return 'error';
     } finally {
       setLoading(false);
@@ -383,7 +388,7 @@ export default function Pet({ wallet }: PetProps) {
         }}
       >
         <p style={{ margin: '0 0 10px 0' }}>
-          <strong>{accountError.startsWith('Error fetching') ? 'Could not load eggs' : 'Account Not Found'}</strong>
+          <strong>{accountErrorTitle(accountError)}</strong>
         </p>
         <p>{accountError}</p>
         

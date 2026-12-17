@@ -58,6 +58,24 @@ interface Ledger {
   }>;
 }
 
+function failureText(err: unknown): string {
+  if (err instanceof Error && err.message.trim()) {
+    return err.message.trim();
+  }
+  if (typeof err === "string" && err.trim()) {
+    return err.trim();
+  }
+  return "invalid response";
+}
+
+function isBattleResult(value: unknown): value is BattleResult {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as { victory?: unknown; reward?: unknown };
+  return typeof record.victory === "boolean" && typeof record.reward === "number" && Number.isFinite(record.reward);
+}
+
 const networkURLs: Record<Network, string> = {
   testnet: "wss://s.altnet.rippletest.net:51233",
   devnet: "wss://s.devnet.rippletest.net:51233",
@@ -109,7 +127,7 @@ export class CreatureCrafterSDK {
     wallet: Wallet,
     eggShopAddress: string,
     priceXRP = "10"
-  ): Promise<any> {
+  ): Promise<unknown> {
     await this.connect();
 
     const tx: Payment = {
@@ -157,7 +175,7 @@ export class CreatureCrafterSDK {
     uri: string,
     transferFee = 0,
     flags = 8
-  ): Promise<any> {
+  ): Promise<unknown> {
     await this.connect();
 
     // Convert URI to hex
@@ -187,28 +205,47 @@ export class CreatureCrafterSDK {
     petId: string,
     matchmakerUrl: string
   ): Promise<BattleResult> {
-    const response = await fetch(`${matchmakerUrl}/match`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        address,
-        pet_id: petId,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to find battle");
+    let response: Response;
+    try {
+      response = await fetch(`${matchmakerUrl}/match`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          address,
+          pet_id: petId,
+        }),
+      });
+    } catch (err) {
+      throw new Error(`Failed to find battle: ${failureText(err)}`);
     }
 
-    return await response.json();
+    if (!response.ok) {
+      const status =
+        typeof response.status === "number" ? `HTTP ${response.status}` : "request failed";
+      throw new Error(`Failed to find battle: ${status}`);
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (err) {
+      throw new Error(`Failed to find battle: ${failureText(err)}`);
+    }
+    if (!isBattleResult(body)) {
+      throw new Error("Failed to find battle: invalid response");
+    }
+    return body;
   }
 
   /**
    * Claim battle rewards by sending a transaction to the reward contract
    */
-  async claimReward(wallet: Wallet, amount: number): Promise<any> {
+  async claimReward(
+    wallet: Wallet,
+    amount: number
+  ): Promise<{ claimed: boolean; amount: number }> {
     // This would implement the actual reward claiming
     // For now, it's just a placeholder
     return { claimed: true, amount };
