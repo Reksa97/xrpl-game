@@ -83,6 +83,37 @@ describe('XRPL proxy read routes', () => {
     expect(other.body.result.error_message).toContain('server_info');
   });
 
+  it('does not invent an account when wallet generation fails', async () => {
+    vi.spyOn(xrplClient, 'request').mockResolvedValueOnce({ result: {} });
+    const incomplete = await request.post('/api/xrpl-proxy').send({
+      method: 'wallet_generate'
+    });
+    expect(incomplete.status).toBe(502);
+    expect(incomplete.body.error).toBe('wallet_generate_failed');
+    expect(incomplete.body.result).toBeUndefined();
+
+    vi.spyOn(xrplClient, 'request').mockRejectedValueOnce(new Error('node down'));
+    const failed = await request.post('/api/xrpl-proxy').send({
+      method: 'wallet_generate'
+    });
+    expect(failed.status).toBe(502);
+    expect(failed.body.error).toBe('wallet_generate_failed');
+    expect(JSON.stringify(failed.body)).not.toContain('master_seed');
+
+    vi.spyOn(xrplClient, 'request').mockResolvedValueOnce({
+      result: {
+        account_id: 'rTestAddress111111111111111111111',
+        master_seed: 'sNodeProvidedExample'
+      }
+    });
+    const forwarded = await request.post('/api/xrpl-proxy').send({
+      method: 'wallet_generate'
+    });
+    expect(forwarded.status).toBe(200);
+    expect(forwarded.body.result.account_id).toBe('rTestAddress111111111111111111111');
+    expect(forwarded.body.result.master_seed).toBe('sNodeProvidedExample');
+  });
+
   it('rejects submit when the transaction payload is missing', async () => {
     const submit = vi.spyOn(xrplClient, 'submit');
     const response = await request.post('/api/xrpl-proxy').send({

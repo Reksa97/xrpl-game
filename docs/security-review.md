@@ -178,6 +178,12 @@ Ehdotettu korjaus: selain ei päätä maksettavaa määrää eikä lähetä gene
 - Gin ja Express palauttavat parserin ja solmun virhetekstin kutsujalle (`backend/cmd/oracle/main.go:38`, `frontend/server.js:633-636`). Rajaa viestit kiinteisiin koodeihin.
 - Ei nopeusrajaa `fund-account`- tai `submit`-reitillä.
 
+## Ehdotus: wallet_generate ei keksi tiliä
+
+Tämä haara muuttaa vain `wallet_generate`-haaran epäonnistumisen. Jos solmu ei palauta tiliä ja siementä, tai kutsu heittää, proxy vastaa HTTP 502 ja koodilla `wallet_generate_failed`. Se ei enää kokoa vastausta paikallisesta materiaalista.
+
+Solmun täysi vastaus välitetään yhä sellaisenaan. Testnet-lippu generoi yhä uuden lompakon. `fundAccount`, `signTransaction` ja `submit` ovat samat kuin `main`issa.
+
 ## Mitä ei muutettu
 
 Mint-käsittelijä, maksun tarkistus, `fundAccount`, `signTransaction`, `submit`-haara, selaimen `sendXRP`, `mintNFT` ja `claimReward` ovat samat kuin ennen tätä katselmusta. Ehdotukset yllä odottavat erillistä päätöstä, koska osa niistä muuttaa sen, millä avaimella ja millä ehdolla arvoa liikkuu.

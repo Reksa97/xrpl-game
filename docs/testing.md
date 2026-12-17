@@ -18,7 +18,7 @@ Aina ajetaan:
 - `frontend/src/components/App.test.tsx` hyppylinkki, fokus ja yhteyden virhe.
 - `frontend/src/components/ConnectionStatus.test.tsx` proxyn tila, HTTP- ja XRPL-virhe, epäonnistunut ping ja irrotus kesken haun.
 - `frontend/tests/unit/xrpl-direct.test.js` lukee tilin ja NFT:t `fetch`-valella. Yksikään kutsu ei ole `submit`.
-- `frontend/tests/unit/proxy-read.test.js` tarkistaa että metodi puuttuu, `account_nfts` välittyy vakoillun asiakkaan kautta, lukuvirhe palautetaan ilman lähetystä, ja `submit` ilman kenttiä hylätään ennen `xrplClient.submit`-kutsua.
+- `frontend/tests/unit/proxy-read.test.js` tarkistaa että metodi puuttuu, `account_nfts` välittyy vakoillun asiakkaan kautta, lukuvirhe palautetaan ilman lähetystä, ja `submit` ilman kenttiä hylätään ennen `xrplClient.submit`-kutsua. Tässä haarassa sama tiedosto lukitsee myös sen, että epäonnistunut `wallet_generate` ei kokoa tiliä.
 - `frontend/tests/unit/fundAccount.test.js` ja `submitTransaction.test.js` korvaavat solmukutsut.
 - `frontend/tests/unit/signTransaction.test.js` allekirjoittaa paikallisesti muistissa. Se ei lähetä.
 - `frontend/tests/unit/xrplClient.test.js` ja `testnet-guard.test.js`.
