@@ -46,6 +46,13 @@ func TestMintAcceptsPayloadWithoutSubmitting(t *testing.T) {
 	}
 }
 
+func TestHatchRejectsInvalidJSON(t *testing.T) {
+	rec := post("/hatch", "{")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHatchReturnsDNA(t *testing.T) {
 	rec := post("/hatch", `{"address":"rTest","nft_id":"nft-1"}`)
 	if rec.Code != http.StatusOK {

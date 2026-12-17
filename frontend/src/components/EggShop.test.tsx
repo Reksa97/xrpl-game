@@ -108,4 +108,45 @@ describe("Egg shop", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/XRPL Balance Error/i);
     expect(screen.getByRole("alert")).toHaveTextContent("Proxy down");
   });
+
+  it("shows a buy failure and keeps the detail line", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.buyEgg.mockRejectedValue(new Error("payment refused\ntry again"));
+    const user = userEvent.setup();
+    renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Buy Water Egg" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("XRPL Transaction Error:");
+    expect(alert).toHaveTextContent("payment refused");
+    expect(alert).toHaveTextContent("try again");
+    expect(xrplMock.buyEgg).toHaveBeenCalledWith(testWallet, "5");
+  });
+
+  it("shows a funding failure from the mocked helper", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockRejectedValue(new Error("Account not found"));
+    xrplMock.fundAccount.mockRejectedValue(new Error("faucet down"));
+    const user = userEvent.setup();
+    renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Fund with 25 XRP" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Funding Error:");
+    expect(screen.getByRole("alert")).toHaveTextContent("faucet down");
+    expect(screen.getByText(/Not funded/)).toBeInTheDocument();
+  });
+
+  it("shows a thrown string instead of crashing the shop", async () => {
+    xrplMock.createTestWallet.mockRejectedValue("proxy offline");
+    const user = userEvent.setup();
+    renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Connect Test Wallet" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("XRPL Connection Error:");
+    expect(alert).toHaveTextContent("proxy offline");
+  });
 });

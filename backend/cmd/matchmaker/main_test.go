@@ -28,6 +28,25 @@ func TestMatchRejectsInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestMatchKeepsBaseRewardForAnEmptyObject(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/match", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	newEngine().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var result MatchResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Reward != 10 {
+		t.Fatalf("reward = %d", result.Reward)
+	}
+}
+
 func TestMatchReturnsBaseReward(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/match", strings.NewReader(`{"address":"rTest","pet_id":"pet-1"}`))
 	req.Header.Set("Content-Type", "application/json")

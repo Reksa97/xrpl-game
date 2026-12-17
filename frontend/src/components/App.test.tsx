@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import App from "../App";
 import { xrplMock } from "../test/xrplMock";
+import { testWallet } from "../test/wallet";
 import { contrastRatio } from "../test/contrast";
 
 vi.mock("../xrpl-direct", async () => {
@@ -69,5 +70,24 @@ describe("App focus order", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Proxy error: HTTP 500/i);
     expect(screen.getByText("Connection failed")).toBeInTheDocument();
+  });
+
+  it("opens the pet and the arena after a mocked wallet connects", async () => {
+    mockFetch(true);
+    xrplMock.createTestWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockResolvedValue({ Balance: "25000000" });
+    xrplMock.getOwnedNFTs.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "Continue to Application" }));
+    await user.click(await screen.findByRole("button", { name: "Connect Test Wallet" }));
+
+    expect(await screen.findByRole("heading", { name: "Your Eggs" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Battle Arena" })).toBeInTheDocument();
+    expect(screen.getByText(/don't have any eggs yet/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(/connected/i);
+    });
   });
 });

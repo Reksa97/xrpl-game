@@ -60,6 +60,44 @@ func TestBattleStopsAfterTwentyRounds(t *testing.T) {
 	}
 }
 
+func TestBattleDamageFloorKnocksOutASingleHitPoint(t *testing.T) {
+	// Defense exceeds strength, so the raw hit is below 1. The floor still
+	// removes the last hit point instead of healing the defender.
+	result := battle(pet("a", 1, 80, 0, -99), pet("b", 1, 80, 0, -99), zeroIntn)
+	if !result.Victory || result.Rounds != 1 || result.Winner.ID != "a" {
+		t.Fatalf("result = %+v", result)
+	}
+	if result.Reward != 29 {
+		t.Fatalf("reward = %d, want 29", result.Reward)
+	}
+}
+
+func TestBattleRejectsNilRoll(t *testing.T) {
+	result := battle(pet("a", 1, 0, 0, 0), pet("b", 1, 0, 0, 0), nil)
+	if result.Winner != nil || result.Loser != nil || result.Victory || result.Rounds != 0 || result.Reward != 0 {
+		t.Fatalf("nil roll = %+v", result)
+	}
+}
+
+func TestBattlePublicResultIsWellFormed(t *testing.T) {
+	result := Battle(pet("a", 40, 10, 10, 10), pet("b", 30, 10, 10, 10))
+	if result.Rounds < 1 || result.Rounds > 20 {
+		t.Fatalf("rounds = %d", result.Rounds)
+	}
+	if result.Winner == nil || result.Loser == nil || result.Winner == result.Loser {
+		t.Fatalf("pets = %+v", result)
+	}
+	if result.Victory && result.Winner.ID != "a" {
+		t.Fatalf("victory winner = %s", result.Winner.ID)
+	}
+	if !result.Victory && result.Winner.ID != "b" {
+		t.Fatalf("loss winner = %s", result.Winner.ID)
+	}
+	if result.Reward < 10 {
+		t.Fatalf("reward = %d", result.Reward)
+	}
+}
+
 func TestBattleRejectsNilPets(t *testing.T) {
 	result := battle(nil, pet("b", 1, 0, 0, 0), zeroIntn)
 	if result.Winner != nil || result.Loser != nil || result.Victory || result.Rounds != 0 {

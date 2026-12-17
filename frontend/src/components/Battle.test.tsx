@@ -71,4 +71,18 @@ describe("Battle", () => {
     expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
     random.mockRestore();
   });
+
+  it("shows a non-Error claim failure", async () => {
+    xrplMock.claimReward.mockRejectedValue("claim offline");
+    const user = userEvent.setup();
+    const random = vi.spyOn(Math, "random");
+    random.mockReturnValueOnce(0.99).mockReturnValueOnce(0);
+    render(<Battle wallet={testWallet} />);
+
+    await user.click(screen.getByRole("button", { name: "Find Battle" }));
+    await user.click(await screen.findByRole("button", { name: /Claim/ }, { timeout: 3000 }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("claim offline");
+    random.mockRestore();
+  });
 });

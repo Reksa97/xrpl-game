@@ -111,4 +111,22 @@ describe("Pet view", () => {
 
     expect(await screen.findByText(/don't have any eggs yet/i)).toBeInTheDocument();
   });
+
+  it("names a funding failure and a non-Error lookup failure", async () => {
+    xrplMock.getOwnedNFTs.mockRejectedValueOnce(new Error("Account not found"));
+    xrplMock.fundAccount.mockRejectedValue(new Error("faucet down"));
+    const user = userEvent.setup();
+    const { unmount } = render(<Pet wallet={testWallet} />);
+
+    await user.click(await screen.findByRole("button", { name: "Fund My Account with 50 XRP" }));
+    const funded = await screen.findByRole("alert");
+    expect(funded).toHaveTextContent("Funding failed");
+    expect(funded).toHaveTextContent("Failed to fund account: faucet down");
+    unmount();
+
+    xrplMock.getOwnedNFTs.mockRejectedValue("ledger offline");
+    render(<Pet wallet={testWallet} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Error fetching NFTs: ledger offline");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load eggs");
+  });
 });

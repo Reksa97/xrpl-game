@@ -103,12 +103,81 @@ describe("CreatureCrafterSDK with a mocked ledger", () => {
     const sdk = new CreatureCrafterSDK("testnet", ledger().client);
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: false, json: async () => ({}) }))
+      vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }))
     );
 
     await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
-      "Failed to find battle"
+      "Failed to find battle: HTTP 503"
     );
+  });
+
+  it("reports a matchmaker that cannot be reached or returns the wrong shape", async () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("matchmaker down");
+      })
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: matchmaker down"
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ victory: "yes" }),
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: invalid response"
+    );
+  });
+
+  it("rejects a balance response that has no account data", async () => {
+    const fake = ledger();
+    fake.client.request = async () => ({ result: {} });
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+    await expect(sdk.getBalance("rTest")).rejects.toThrow("Invalid account info response");
+    await expect(sdk.getOwnedNFTs("rTest")).resolves.toEqual([]);
+  });
+
+  it("signs locally and stops when the ledger refuses to submit", async () => {
+    const submitted: string[] = [];
+    const prepared: Array<Record<string, unknown>> = [];
+    const sdk = new CreatureCrafterSDK("testnet", {
+      isConnected: () => true,
+      connect: async () => {},
+      disconnect: async () => {},
+      fundWallet: async () => ({ wallet: Wallet.generate() }),
+      autofill: async (tx) => {
+        const next = { ...tx, Fee: "12", Sequence: 1 };
+        prepared.push(next);
+        return next;
+      },
+      submitAndWait: async (blob) => {
+        submitted.push(blob);
+        throw new Error("refusing to submit");
+      },
+      request: async () => ({ result: {} }),
+    });
+    const wallet = Wallet.generate();
+
+    await expect(sdk.buyEgg(wallet, wallet.address, "1")).rejects.toThrow("refusing to submit");
+    await expect(sdk.mintNFT(wallet, "ipfs://egg")).rejects.toThrow("refusing to submit");
+
+    expect(submitted).toHaveLength(2);
+    expect(prepared[0]).toMatchObject({
+      TransactionType: "Payment",
+      Destination: wallet.address,
+      Amount: "1000000",
+    });
+    expect(prepared[1]).toMatchObject({
+      TransactionType: "NFTokenMint",
+      URI: sdk.stringToHex("ipfs://egg"),
+    });
   });
 
   it("creates a local wallet from the injected faucet and does not submit", async () => {

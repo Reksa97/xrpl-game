@@ -8,6 +8,7 @@ import { contrastRatio } from "../test/contrast";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("Connection status", () => {
@@ -45,5 +46,95 @@ describe("Connection status", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent(/connected/i);
     expect(screen.getByText(/Server: full/)).toBeInTheDocument();
+  });
+
+  it("shows the proxy status and an XRPL error from the body", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 502,
+        json: async () => ({}),
+      })),
+    );
+    const { unmount } = render(<ConnectionStatus />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Proxy error: 502");
+    unmount();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ error: "server busy" }),
+      })),
+    );
+    render(<ConnectionStatus />);
+    expect(await screen.findByRole("status")).toHaveTextContent("XRPL error: server busy");
+  });
+
+  it("stops polling after a ping fails and ignores a late response", async () => {
+    const callbacks: Array<() => void> = [];
+    vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler) => {
+      if (typeof handler === "function") {
+        callbacks.push(() => {
+          handler();
+        });
+      }
+      return 1;
+    }) as typeof window.setInterval);
+    vi.spyOn(window, "clearInterval").mockImplementation(() => {});
+
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              result: { info: { server_state: "full", complete_ledgers: "1-2" } },
+            }),
+          };
+        }
+        return { ok: false, status: 503, json: async () => ({}) };
+      }),
+    );
+
+    render(<ConnectionStatus />);
+    expect(await screen.findByText(/Server: full/)).toBeInTheDocument();
+    expect(callbacks.length).toBeGreaterThan(0);
+    callbacks[callbacks.length - 1]();
+    expect(await screen.findByRole("status")).toHaveTextContent("Ping error: 503");
+    expect(screen.getByRole("status")).toHaveTextContent(/disconnected/i);
+    expect(window.clearInterval).toHaveBeenCalled();
+  });
+
+  it("does not mark the proxy connected after the view is gone", async () => {
+    let respond: (value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void =
+      () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      ),
+    );
+    const { unmount } = render(<ConnectionStatus />);
+    unmount();
+    respond({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        result: { info: { server_state: "full", complete_ledgers: "9-9" } },
+      }),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(screen.queryByText(/Server: full/)).not.toBeInTheDocument();
   });
 });

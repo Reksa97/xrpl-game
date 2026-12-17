@@ -11,13 +11,14 @@ Komento `npm test` on `vitest run` (`frontend/package.json`). Oletusympäristö 
 Aina ajetaan:
 
 - `frontend/src/game/stats.test.ts` vertaa DNA-statsit Go-kaavaan.
+- `frontend/src/errors.test.ts` lukee virhetekstin `Error`-oliosta, merkkijonosta ja `message`-kentästä.
 - `frontend/src/components/EggShop.test.tsx` munakauppa, näppäimistö ja virheet.
 - `frontend/src/components/Pet.test.tsx` munat, kuoriutuminen, tilivirhe ja haun virhe.
 - `frontend/src/components/Battle.test.tsx` taistelu, tappio ja palkkion virhe.
 - `frontend/src/components/App.test.tsx` hyppylinkki, fokus ja yhteyden virhe.
-- `frontend/src/components/ConnectionStatus.test.tsx` proxyn tila ja virheteksti.
+- `frontend/src/components/ConnectionStatus.test.tsx` proxyn tila, HTTP- ja XRPL-virhe, epäonnistunut ping ja irrotus kesken haun.
 - `frontend/tests/unit/xrpl-direct.test.js` lukee tilin ja NFT:t `fetch`-valella. Yksikään kutsu ei ole `submit`.
-- `frontend/tests/unit/proxy-read.test.js` tarkistaa että metodi puuttuu, `account_nfts` välittyy vakoillun asiakkaan kautta, ja `submit` ilman kenttiä hylätään ennen `xrplClient.submit`-kutsua.
+- `frontend/tests/unit/proxy-read.test.js` tarkistaa että metodi puuttuu, `account_nfts` välittyy vakoillun asiakkaan kautta, lukuvirhe palautetaan ilman lähetystä, ja `submit` ilman kenttiä hylätään ennen `xrplClient.submit`-kutsua.
 - `frontend/tests/unit/fundAccount.test.js` ja `submitTransaction.test.js` korvaavat solmukutsut.
 - `frontend/tests/unit/signTransaction.test.js` allekirjoittaa paikallisesti muistissa. Se ei lähetä.
 - `frontend/tests/unit/xrplClient.test.js` ja `testnet-guard.test.js`.
@@ -36,7 +37,7 @@ Verkkoon menevät lohkot, ohitettuina kun `XRPL_TESTNET` ei ole `1`:
 
 ## SDK
 
-`cd sdk && npm test` ajaa `sdk/sdk.test.ts`. Jokainen tapaus rakentaa `CreatureCrafterSDK`-olion injektoidulla asiakkaalla. `submitAndWait` heittää. `findBattle` käyttää `fetch`-valetoteutusta osoitteeseen `http://matchmaker.local`. `claimReward` ei yhdistä. Tuntematon verkkonimi heittää ennen asiakkaan luontia.
+`cd sdk && npm test` ajaa `sdk/sdk.test.ts`. Jokainen tapaus rakentaa `CreatureCrafterSDK`-olion injektoidulla asiakkaalla. `submitAndWait` heittää, myös `buyEgg`- ja `mintNFT`-kutsussa, joka allekirjoitetaan vain muistissa. `findBattle` käyttää `fetch`-valetoteutusta osoitteeseen `http://matchmaker.local` ja hylkää väärän muotoisen vastauksen. `claimReward` ei yhdistä. Puuttuva saldo heittää. Tuntematon verkkonimi heittää ennen asiakkaan luontia.
 
 `npm run lint` on `tsc --noEmit`.
 
@@ -46,7 +47,7 @@ Verkkoon menevät lohkot, ohitettuina kun `XRPL_TESTNET` ei ole `1`:
 
 - `internal/game` DNA-statsit ja taistelukierrokset, ilman satunnaislähteen verkkoa (`arena_test.go` antaa oman `intn`-funktion).
 - `internal/xrplclient` varmistaa että `New` ei palauta asiakasta.
-- `cmd/oracle` ja `cmd/matchmaker` käyttävät `httptest`-kutsua. Mint-testi odottaa onnistumista ilman lähetystä. Hatch-testi odottaa 32 heksmerkkiä ja simuloitua tiivistettä. Match-testi odottaa palkkiota 10.
+- `cmd/oracle` ja `cmd/matchmaker` käyttävät `httptest`-kutsua. Mint-testi odottaa onnistumista ilman lähetystä. Hatch-testi hylkää rikkinäisen JSONin ja muuten odottaa 32 heksmerkkiä ja simuloitua tiivistettä. Match-testi odottaa palkkiota 10 myös tyhjällä objektilla. Areenan testi tarkistaa osuman alarajan ja julkisen `Battle`-tuloksen muodon.
 
 ## Mitä CI ei aja
 

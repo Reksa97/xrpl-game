@@ -41,6 +41,48 @@ describe('XRPL proxy read routes', () => {
     expect(response.status).toBe(400);
   });
 
+  it('rejects account_info without an account and reports a failed read', async () => {
+    const missing = await request.post('/api/xrpl-proxy').send({
+      method: 'account_info',
+      params: [{}]
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error).toBe('invalid_request');
+
+    vi.spyOn(xrplClient, 'request').mockRejectedValue(new Error('node down'));
+    const failed = await request.post('/api/xrpl-proxy').send({
+      method: 'account_info',
+      params: [{ account: 'rTestAddress111111111111111111111' }]
+    });
+    expect(failed.status).toBe(200);
+    expect(failed.body.result.error).toBe('accountCallFailed');
+    expect(failed.body.result.error_message).toContain('node down');
+  });
+
+  it('maps a missing NFT account and a failed generic method', async () => {
+    vi.spyOn(xrplClient, 'request').mockImplementation(async (method) => {
+      if (method === 'account_nfts') {
+        throw new Error('Account not found');
+      }
+      throw new Error('unknown');
+    });
+
+    const nfts = await request.post('/api/xrpl-proxy').send({
+      method: 'account_nfts',
+      params: [{ account: 'rTestAddress111111111111111111111' }]
+    });
+    expect(nfts.status).toBe(200);
+    expect(nfts.body.result.error).toBe('actNotFound');
+
+    const other = await request.post('/api/xrpl-proxy').send({
+      method: 'server_info',
+      params: [{}]
+    });
+    expect(other.status).toBe(200);
+    expect(other.body.result.error).toBe('methodCallFailed');
+    expect(other.body.result.error_message).toContain('server_info');
+  });
+
   it('rejects submit when the transaction payload is missing', async () => {
     const submit = vi.spyOn(xrplClient, 'submit');
     const response = await request.post('/api/xrpl-proxy').send({
