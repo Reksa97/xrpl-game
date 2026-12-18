@@ -144,6 +144,44 @@ describe('Proxy routes with a mocked node', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('does not treat a blank account lookup as an existing account', async () => {
+    vi.spyOn(xrplClient, 'submit');
+    vi.spyOn(xrplClient, 'request').mockResolvedValue({ result: {} });
+    const response = await request.post('/api/fund-account').send({
+      address: 'rTest',
+      amount: '4'
+    });
+    expect(response.status).toBe(500);
+    expect(response.body.error).toBe('funding_error');
+    expect(response.body.already_exists).toBeUndefined();
+    expect(response.body.error_message).toContain('not found');
+    expect(xrplClient.submit).not.toHaveBeenCalled();
+  });
+
+  it('does not sign a mint when the account lookup has no account data', async () => {
+    const wallet = Wallet.generate();
+    vi.spyOn(xrplClient, 'submit');
+    vi.spyOn(xrplClient, 'request').mockResolvedValue({ result: {} });
+    const response = await request.post('/api/xrpl-proxy').send({
+      method: 'submit',
+      params: [{
+        tx_json: {
+          TransactionType: 'NFTokenMint',
+          Account: wallet.address,
+          URI: '6162',
+          Flags: 8,
+          NFTokenTaxon: 0,
+          Fee: '10'
+        },
+        secret: wallet.seed
+      }]
+    });
+    expect(response.status).toBe(500);
+    expect(response.body.error).toBe('transaction_error');
+    expect(response.body.error_message).toContain('not found');
+    expect(xrplClient.submit).not.toHaveBeenCalled();
+  });
+
   it('returns a funding error when the node cannot be read', async () => {
     vi.spyOn(xrplClient, 'submit');
     vi.spyOn(xrplClient, 'request').mockRejectedValue(new Error('node down'));

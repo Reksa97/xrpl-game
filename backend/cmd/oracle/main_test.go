@@ -84,6 +84,30 @@ func TestHatchAcceptsAnEmptyObject(t *testing.T) {
 	}
 }
 
+func TestMintRejectsAnEmptyBodyAndAnArray(t *testing.T) {
+	for _, body := range []string{"", "[]"} {
+		rec := post("/mint", body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("body %q status = %d, want 400", body, rec.Code)
+		}
+	}
+
+	// JSON null unmarshals into the request struct and is accepted, same as {}.
+	rec := post("/mint", "null")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("null status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestMintRejectsTheWrongMethod(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/mint", nil)
+	rec := httptest.NewRecorder()
+	newEngine().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d", rec.Code)
+	}
+}
+
 func TestHatchReturnsDNA(t *testing.T) {
 	rec := post("/hatch", `{"address":"rTest","nft_id":"nft-1"}`)
 	if rec.Code != http.StatusOK {

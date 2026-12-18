@@ -97,9 +97,14 @@ export default function EggShop({ onWallet }: EggShopProps) {
       // Create a temporary wallet object with just the address
       const tempWallet: Wallet = { address, seed: '' };
       const accountData = await getAccountInfo(tempWallet);
-      
-      // Convert from drops to XRP
-      const xrpBalance = (parseInt(accountData.Balance) / 1000000).toFixed(2);
+
+      // Convert from drops to XRP. A missing or non-decimal balance is an error,
+      // not a number the shop can display.
+      const drops = Number.parseInt(accountData.Balance, 10);
+      if (!Number.isFinite(drops)) {
+        throw new Error("Invalid account balance");
+      }
+      const xrpBalance = (drops / 1000000).toFixed(2);
       setBalance(xrpBalance);
     } catch (err: unknown) {
       console.error('Failed to fetch balance:', err);

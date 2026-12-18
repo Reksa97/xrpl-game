@@ -200,4 +200,65 @@ describe("Connection status", () => {
     await Promise.resolve();
     expect(screen.queryByText(/Server: full/)).not.toBeInTheDocument();
   });
+
+  it("stays connected when the payload has no ledger info", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ result: {} }),
+      })),
+    );
+    render(<ConnectionStatus />);
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent(/connected/i);
+    expect(status).not.toHaveTextContent(/Server:/);
+    expect(status).not.toHaveTextContent(/disconnected/i);
+  });
+
+  it("reports a thrown string and lets a later ping replace the ledger text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw "proxy offline";
+      }),
+    );
+    const { unmount } = render(<ConnectionStatus />);
+    expect(await screen.findByRole("status")).toHaveTextContent("proxy offline");
+    unmount();
+
+    const callbacks: Array<() => void> = [];
+    vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler) => {
+      if (typeof handler === "function") {
+        callbacks.push(() => {
+          handler();
+        });
+      }
+      return 1;
+    }) as typeof window.setInterval);
+
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1;
+        const ledgers = calls === 1 ? "1-2" : "9-10";
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            result: { info: { server_state: "full", complete_ledgers: ledgers } },
+          }),
+        };
+      }),
+    );
+    render(<ConnectionStatus />);
+    expect(await screen.findByText(/Ledgers: 1-2/)).toBeInTheDocument();
+    expect(callbacks.length).toBeGreaterThan(0);
+    callbacks[callbacks.length - 1]();
+    expect(await screen.findByText(/Ledgers: 9-10/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/connected/i);
+  });
 });

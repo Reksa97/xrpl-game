@@ -312,6 +312,74 @@ describe("CreatureCrafterSDK with a mocked ledger", () => {
     );
   });
 
+  it("rejects battle payloads that are not finite results and accepts a zero reward", async () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    for (const body of [null, [], { victory: false, reward: Number.POSITIVE_INFINITY }, { victory: true }]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          ok: true,
+          json: async () => body,
+        }))
+      );
+      await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+        "Failed to find battle: invalid response"
+      );
+    }
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ victory: false, reward: 0 }),
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).resolves.toEqual({
+      victory: false,
+      reward: 0,
+    });
+  });
+
+  it("does not submit an egg when the price is not an XRP amount", async () => {
+    let submitted = 0;
+    const sdk = new CreatureCrafterSDK("mainnet", {
+      isConnected: () => true,
+      connect: async () => {},
+      disconnect: async () => {},
+      fundWallet: async () => ({ wallet: Wallet.generate() }),
+      autofill: async (tx) => tx,
+      submitAndWait: async () => {
+        submitted += 1;
+        throw new Error("refusing to submit");
+      },
+      request: async () => ({ result: {} }),
+    });
+    const wallet = Wallet.generate();
+
+    await expect(sdk.buyEgg(wallet, wallet.address, "nope")).rejects.toThrow();
+    expect(submitted).toBe(0);
+  });
+
+  it("reads a fractional balance and surfaces a connect failure", async () => {
+    const fake = ledger();
+    fake.client.request = async (req) => {
+      fake.calls.requests.push(req);
+      return { result: { account_data: { Balance: "1500000" } } };
+    };
+    const sdk = new CreatureCrafterSDK("devnet", fake.client);
+    await expect(sdk.getBalance("rTest")).resolves.toBe("1.5");
+    expect(fake.calls.submit).toBe(0);
+
+    const closed = new CreatureCrafterSDK("devnet", {
+      ...ledger().client,
+      isConnected: () => false,
+      connect: async () => {
+        throw new Error("socket closed");
+      },
+    });
+    await expect(closed.getBalance("rTest")).rejects.toThrow("socket closed");
+  });
+
   it("disconnects an open client", async () => {
     const fake = ledger();
     const sdk = new CreatureCrafterSDK("testnet", fake.client);

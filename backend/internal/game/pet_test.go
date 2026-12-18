@@ -21,6 +21,25 @@ func TestHexToStat(t *testing.T) {
 	}
 }
 
+func TestHexToStatRoundsASingleNibble(t *testing.T) {
+	if got := hexToStat("a"); got != 66 {
+		t.Fatalf("hexToStat(a) = %d, want 66", got)
+	}
+	if got := hexToStat("A"); got != 66 {
+		t.Fatalf("hexToStat(A) = %d, want 66", got)
+	}
+}
+
+func TestNewPetFromDNAPadsEmptyDNA(t *testing.T) {
+	pet := NewPetFromDNA("pet-0", "", "owner", "nft-0")
+	if len(pet.DNA) != 32 || pet.DNA != "00000000000000000000000000000000" {
+		t.Fatalf("dna = %q", pet.DNA)
+	}
+	if pet.Stats != (Stats{Strength: 1, Speed: 1, Intelligence: 1, Endurance: 1}) {
+		t.Fatalf("stats = %+v", pet.Stats)
+	}
+}
+
 func TestNewPetFromDNAPadsShortDNA(t *testing.T) {
 	pet := NewPetFromDNA("pet-1", "ff", "owner", "nft-1")
 	if pet.Owner != "owner" || pet.NFTID != "nft-1" || pet.ID != "pet-1" {

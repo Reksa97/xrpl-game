@@ -129,4 +129,136 @@ describe("Pet view", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Error fetching NFTs: ledger offline");
     expect(screen.getByRole("alert")).toHaveTextContent("Could not load eggs");
   });
+
+  it("badges only the newest serial after a verified mint", async () => {
+    const older = { NFTokenID: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", SerialNumber: 1 };
+    const newer = { NFTokenID: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", SerialNumber: 4 };
+    // The mint result is followed by a collection read. That read is what
+    // stays on screen, and it badges the id recorded from the mint.
+    xrplMock.getOwnedNFTs.mockResolvedValueOnce([older]).mockResolvedValue([older, newer]);
+    xrplMock.mintNFT.mockResolvedValue({
+      verified: true,
+      nfts: [older, newer],
+      nft_count: 2,
+      tx_hash: "deadbeef00112233",
+      result: { engine_result: "tesSUCCESS" },
+    });
+    const user = userEvent.setup();
+    render(<Pet wallet={testWallet} />);
+
+    await user.click(await screen.findByRole("button", { name: "Mint Test Egg NFT" }));
+
+    expect(await screen.findByText("New")).toBeInTheDocument();
+    expect(screen.getAllByText("New")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Hatch egg BBBBBBBB" })).toBeInTheDocument();
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("tesSUCCESS");
+    expect(notice).toHaveTextContent("2 NFTs");
+    expect(notice).toHaveTextContent("deadbeef00");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your Eggs" })).toHaveFocus();
+    });
+  });
+
+  it("badges every egg when the mint result has no list and a later read is larger", async () => {
+    const older = { NFTokenID: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", SerialNumber: 1 };
+    const newer = { NFTokenID: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", SerialNumber: 2 };
+    xrplMock.getOwnedNFTs.mockResolvedValueOnce([older]).mockResolvedValueOnce([older, newer]);
+    xrplMock.mintNFT.mockResolvedValue({
+      verified: false,
+      result: { engine_result: "terQUEUED" },
+      tx_hash: "queuedhash99",
+    });
+    const user = userEvent.setup();
+    render(<Pet wallet={testWallet} />);
+
+    await user.click(await screen.findByRole("button", { name: "Mint Test Egg NFT" }));
+
+    expect(await screen.findAllByText("New")).toHaveLength(2);
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("terQUEUED");
+    expect(notice).toHaveTextContent("queuedhash");
+    expect(xrplMock.getOwnedNFTs).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks eggs from a later poll when the collection grows", async () => {
+    const older = { NFTokenID: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", SerialNumber: 1 };
+    const newer = { NFTokenID: "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD", SerialNumber: 3 };
+    xrplMock.getOwnedNFTs.mockResolvedValueOnce([older]).mockResolvedValueOnce([older, newer]);
+    const polls: Array<() => void> = [];
+    const interval = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler) => {
+      if (typeof handler === "function") {
+        polls.push(() => {
+          handler();
+        });
+      }
+      return 1;
+    }) as typeof window.setInterval);
+
+    try {
+      render(<Pet wallet={testWallet} />);
+      expect(await screen.findByRole("button", { name: "Hatch egg AAAAAAAA" })).toBeInTheDocument();
+      expect(screen.queryByText("New")).not.toBeInTheDocument();
+      expect(polls.length).toBeGreaterThan(0);
+      polls[0]();
+      expect(await screen.findAllByText("New")).toHaveLength(2);
+    } finally {
+      interval.mockRestore();
+    }
+  });
+
+  it("hatches a zero DNA creature at the stat floor", async () => {
+    xrplMock.getOwnedNFTs.mockResolvedValue([firstEgg]);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const user = userEvent.setup();
+    render(<Pet wallet={testWallet} />);
+
+    await user.click(await screen.findByRole("button", { name: "Hatch egg ABCDEF01" }));
+
+    expect(await screen.findByText("DNA: 0000000000...")).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "Strength" })).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByRole("meter", { name: "Endurance" })).toHaveAttribute("aria-valuenow", "1");
+    random.mockRestore();
+  });
+
+  it("clears the account error after funding and retries while the account is still missing", async () => {
+    const real = window.setTimeout.bind(window);
+    const pending: Array<() => void> = [];
+    const timers = vi.spyOn(window, "setTimeout").mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if ((timeout === 5000 || timeout === 3000) && typeof handler === "function") {
+        pending.push(() => {
+          handler();
+        });
+        return pending.length;
+      }
+      return real(handler, timeout, ...args);
+    }) as typeof window.setTimeout);
+
+    try {
+      xrplMock.getOwnedNFTs
+        .mockRejectedValueOnce(new Error("Account not found"))
+        .mockRejectedValueOnce(new Error("actNotFound"))
+        .mockResolvedValue([firstEgg]);
+      const user = userEvent.setup();
+      render(<Pet wallet={testWallet} />);
+
+      const click = user.click(await screen.findByRole("button", { name: "Fund My Account with 50 XRP" }));
+      expect(await screen.findByText(/Funding complete/i)).toBeInTheDocument();
+      expect(pending.length).toBeGreaterThan(0);
+      pending.shift()?.();
+      expect(await screen.findByText(/still be activating/i)).toBeInTheDocument();
+      pending.shift()?.();
+      await click;
+
+      expect(await screen.findByRole("button", { name: "Hatch egg ABCDEF01" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(xrplMock.fundAccount).toHaveBeenCalledWith(testWallet.address, "50");
+    } finally {
+      timers.mockRestore();
+    }
+  });
 });

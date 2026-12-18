@@ -66,6 +66,15 @@ interface NFT {
   isNew?: boolean; // Flag for newly minted NFTs
 }
 
+interface MintOutcome {
+  verified?: boolean;
+  nfts?: NFT[];
+  nft_count?: number;
+  tx_hash?: string;
+  result?: { engine_result?: string };
+  error?: string;
+}
+
 export default function Pet({ wallet }: PetProps) {
   const [nfts, setNfts] = useState<NFT[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -129,7 +138,7 @@ export default function Pet({ wallet }: PetProps) {
       // Fetch NFTs directly from the user's wallet
       console.log(`Fetching NFTs from account: ${wallet.address}`);
       
-      let ownedNFTs;
+      let ownedNFTs: NFT[] | undefined;
       try {
         ownedNFTs = await getOwnedNFTs(wallet);
       } catch (nftError: unknown) {
@@ -216,7 +225,7 @@ export default function Pet({ wallet }: PetProps) {
       // Show status instead of alert for better UX
       setMintingStatus('Submitting NFT minting transaction to XRPL...');
       
-      let result;
+      let result: MintOutcome | undefined;
       try {
         result = await mintNFT(wallet, eggUri);
         console.log("Mint result:", result);
@@ -318,6 +327,9 @@ export default function Pet({ wallet }: PetProps) {
       }
       
       // Show the outcome in the page instead of a blocking dialog.
+      if (!result) {
+        throw new Error("Failed to mint NFT");
+      }
       setMintingStatus('');
       setNotice(
         `NFT minting result: ${result.result?.engine_result || 'Success'}. ` +

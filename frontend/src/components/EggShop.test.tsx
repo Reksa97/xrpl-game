@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import EggShop from "./EggShop";
@@ -158,5 +158,59 @@ describe("Egg shop", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("XRPL Connection Error:");
     expect(alert).toHaveTextContent("proxy offline");
+  });
+
+  it("formats a fractional balance and names an unreadable one", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockResolvedValue({ Balance: "1500000" });
+    renderShop();
+
+    expect(await screen.findByText(/1\.50 XRP/)).toBeInTheDocument();
+    expect(screen.getByText(/rTESTA\.\.\.111111/)).toBeInTheDocument();
+    cleanup();
+
+    xrplMock.getAccountInfo.mockResolvedValue({ Balance: "" });
+    renderShop();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("XRPL Balance Error:");
+    expect(alert).toHaveTextContent("Invalid account balance");
+    expect(screen.getByText(/Not funded/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fund with 25 XRP" })).not.toBeInTheDocument();
+  });
+
+  it("disables every egg while an earth egg purchase is in flight", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockResolvedValue({ Balance: "8000000" });
+    let release: (value: unknown) => void = () => {};
+    xrplMock.buyEgg.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    renderShop();
+
+    const click = user.click(await screen.findByRole("button", { name: "Buy Earth Egg" }));
+    expect(await screen.findByRole("button", { name: "Buying Earth Egg" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Buying Fire Egg" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Buying Water Egg" })).toBeDisabled();
+    release({ success: true });
+    await click;
+
+    expect(xrplMock.buyEgg).toHaveBeenCalledWith(testWallet, "8");
+    expect(await screen.findByRole("status")).toHaveTextContent(/Purchased a Earth egg/i);
+  });
+
+  it("shows a non-text buy failure as the generic error", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.buyEgg.mockRejectedValue({ message: 5 });
+    const user = userEvent.setup();
+    renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Buy Fire Egg" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown error");
+    expect(xrplMock.buyEgg).toHaveBeenCalledWith(testWallet, "10");
   });
 });

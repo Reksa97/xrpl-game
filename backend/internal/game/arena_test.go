@@ -84,6 +84,35 @@ func TestBattleDamageFloorKnocksOutASingleHitPoint(t *testing.T) {
 	}
 }
 
+func TestBattleSpeedUsesIntegerDefense(t *testing.T) {
+	// Strength 10 against speed 8 or 9 is 6 damage. Speed 10 drops that to 5.
+	// 100 hit points therefore last 17 rounds, then exactly 20.
+	fast := battle(pet("a", 10, 0, 0, 100), pet("b", 1, 8, 0, 0), zeroIntn)
+	sameFloor := battle(pet("a", 10, 0, 0, 100), pet("b", 1, 9, 0, 0), zeroIntn)
+	slower := battle(pet("a", 10, 0, 0, 100), pet("b", 1, 10, 0, 0), zeroIntn)
+	if !fast.Victory || fast.Rounds != 17 || fast.Reward != 13 || fast.Winner.ID != "a" {
+		t.Fatalf("speed 8 = %+v", fast)
+	}
+	if sameFloor.Rounds != fast.Rounds || sameFloor.Reward != fast.Reward {
+		t.Fatalf("speed 9 = %+v, want the same result as speed 8", sameFloor)
+	}
+	if !slower.Victory || slower.Rounds != 20 || slower.Reward != 10 {
+		t.Fatalf("speed 10 = %+v", slower)
+	}
+}
+
+func TestBattleIntelligenceUsesIntegerDivision(t *testing.T) {
+	// One damage per swing and one extra hit point, so the cap decides it.
+	nine := battle(pet("a", 1, 0, 9, 101), pet("b", 1, 0, 0, 100), zeroIntn)
+	nineteen := battle(pet("a", 1, 0, 19, 101), pet("b", 1, 0, 0, 100), zeroIntn)
+	if !nine.Victory || nine.Rounds != 20 || nine.Reward != 10 {
+		t.Fatalf("intelligence 9 = %+v", nine)
+	}
+	if !nineteen.Victory || nineteen.Rounds != 20 || nineteen.Reward != 11 {
+		t.Fatalf("intelligence 19 = %+v", nineteen)
+	}
+}
+
 func TestBattleRejectsNilRoll(t *testing.T) {
 	result := battle(pet("a", 1, 0, 0, 0), pet("b", 1, 0, 0, 0), nil)
 	if result.Winner != nil || result.Loser != nil || result.Victory || result.Rounds != 0 || result.Reward != 0 {

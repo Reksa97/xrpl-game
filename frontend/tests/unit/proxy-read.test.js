@@ -83,6 +83,33 @@ describe('XRPL proxy read routes', () => {
     expect(other.body.result.error_message).toContain('server_info');
   });
 
+  it('serves diagnostics without calling the node', async () => {
+    const spy = vi.spyOn(xrplClient, 'request');
+    const response = await request.get('/');
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe('running');
+    expect(response.body.endpoints).toMatchObject({
+      xrpl_proxy: '/api/xrpl-proxy',
+      fund_account: '/api/fund-account'
+    });
+    expect(response.body.xrpl_node).toMatchObject({
+      host: '34.88.230.243',
+      port: 51234
+    });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('rejects a null proxy body before it reads the node', async () => {
+    const spy = vi.spyOn(xrplClient, 'request');
+    const response = await request
+      .post('/api/xrpl-proxy')
+      .set('Content-Type', 'application/json')
+      .send('null');
+    // The JSON parser accepts only objects and arrays, so null never reaches submit.
+    expect(response.status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('rejects submit when the transaction payload is missing', async () => {
     const submit = vi.spyOn(xrplClient, 'submit');
     const response = await request.post('/api/xrpl-proxy').send({

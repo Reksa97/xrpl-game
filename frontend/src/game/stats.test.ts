@@ -9,6 +9,18 @@ describe("DNA stats", () => {
     expect(statFromDnaSegment("FFFFFFFF")).toBe(100);
     expect(statFromDnaSegment("ff000000")).toBe(25);
     expect(statFromDnaSegment("g0000000")).toBe(1);
+    expect(statFromDnaSegment("0f0f0f0f")).toBe(50);
+    expect(statFromDnaSegment("a")).toBe(66);
+    expect(statFromDnaSegment("A")).toBe(66);
+  });
+
+  it("pads an empty DNA string to the floor on every stat", () => {
+    expect(petStatsFromDna("")).toEqual({
+      strength: 1,
+      speed: 1,
+      intelligence: 1,
+      endurance: 1,
+    });
   });
 
   it("pads short DNA and keeps later stats at the floor", () => {

@@ -7,10 +7,21 @@ function channel(value: number): number {
 
 function parseColor(input: string): [number, number, number] {
   const match = input.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-  if (!match) {
+  if (match) {
+    return [Number(match[1]), Number(match[2]), Number(match[3])];
+  }
+
+  const hex = input.trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+  if (!hex) {
     throw new Error(`unsupported color ${input}`);
   }
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+  const raw = hex[1];
+  const full = raw.length === 3 ? raw.split("").map((part) => part + part).join("") : raw;
+  return [
+    Number.parseInt(full.slice(0, 2), 16),
+    Number.parseInt(full.slice(2, 4), 16),
+    Number.parseInt(full.slice(4, 6), 16),
+  ];
 }
 
 function luminance(input: string): number {
