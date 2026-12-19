@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAccountInfo, getOwnedNFTs, resetClientForTests } from '../../src/xrpl-direct.ts';
+import {
+  getAccountInfo,
+  getClient,
+  getMasterWallet,
+  getOwnedNFTs,
+  loadStoredWallet,
+  resetClientForTests,
+} from '../../src/xrpl-direct.ts';
 
 const wallet = {
   address: 'rTestAddress111111111111111111111',
@@ -105,5 +112,62 @@ describe('XRPL proxy client', () => {
     await expect(getAccountInfo(wallet)).rejects.toThrow('needs to be funded');
     const methods = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body).method);
     expect(methods).toEqual(['server_info', 'account_info']);
+  });
+
+  it('reconnects after disconnect and keeps the standalone master wallet local', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: { account_data: { Account: wallet.address, Balance: '25000000' } }
+      }))
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: { account_data: { Account: wallet.address, Balance: '24000000' } }
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = await getClient();
+    await expect(getAccountInfo(wallet)).resolves.toMatchObject({ Balance: '25000000' });
+    await client.disconnect();
+    await expect(getAccountInfo(wallet)).resolves.toMatchObject({ Balance: '24000000' });
+    const methods = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body).method);
+    expect(methods).toEqual(['server_info', 'account_info', 'server_info', 'account_info']);
+    expect(methods).not.toContain('submit');
+
+    const master = await getMasterWallet();
+    expect(master.address).toMatch(/^r/);
+    expect(master.seed.length).toBeGreaterThan(0);
+  });
+
+  it('treats a stored null wallet and a thrown storage read as missing', async () => {
+    const store = {
+      getItem: () => 'null',
+    };
+    vi.stubGlobal('localStorage', store);
+    await expect(loadStoredWallet()).resolves.toBeNull();
+
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('storage blocked');
+      },
+    });
+    await expect(loadStoredWallet()).resolves.toBeNull();
+  });
+
+  it('rethrows a non-error account failure and a top-level NFT actNotFound', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockRejectedValueOnce('ledger offline');
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(getAccountInfo(wallet)).rejects.toBe('ledger offline');
+
+    resetClientForTests();
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: { account_data: { Account: wallet.address, Balance: '1' } }
+      }))
+      .mockResolvedValueOnce(jsonResponse({ error: 'actNotFound' })));
+    await expect(getOwnedNFTs(wallet)).rejects.toThrow('XRPL error: actNotFound');
   });
 });

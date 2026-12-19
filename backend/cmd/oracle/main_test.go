@@ -125,6 +125,25 @@ func TestHatchReturnsDNA(t *testing.T) {
 	}
 }
 
+func TestMintAndHatchIgnoreUnknownJSONFields(t *testing.T) {
+	mint := post("/mint", `{"address":"rTest","payment_tx":"unchecked","extra":1}`)
+	if mint.Code != http.StatusOK {
+		t.Fatalf("mint status = %d, body = %s", mint.Code, mint.Body.String())
+	}
+
+	hatch := post("/hatch", `{"address":"rTest","nft_id":"nft-1","extra":1}`)
+	if hatch.Code != http.StatusOK {
+		t.Fatalf("hatch status = %d, body = %s", hatch.Code, hatch.Body.String())
+	}
+	var body HatchResponse
+	if err := json.Unmarshal(hatch.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(body.DNA) {
+		t.Fatalf("dna = %q", body.DNA)
+	}
+}
+
 func TestHatchRejectsAnEmptyBodyAnArrayAndTheWrongMethod(t *testing.T) {
 	for _, body := range []string{"", "[]"} {
 		rec := post("/hatch", body)

@@ -198,4 +198,24 @@ describe("Battle", () => {
     expect(screen.queryByRole("button", { name: /Claim/ })).not.toBeInTheDocument();
     random.mockRestore();
   });
+
+  it("reports a battle that cannot start", async () => {
+    const real = window.setTimeout.bind(window);
+    const timers = vi.spyOn(window, "setTimeout").mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (timeout === 1500) {
+        throw new Error("timer down");
+      }
+      return real(handler, timeout, ...args);
+    }) as typeof window.setTimeout);
+    const user = userEvent.setup();
+    render(<Battle wallet={testWallet} />);
+
+    await user.click(screen.getByRole("button", { name: "Find Battle" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("timer down");
+    timers.mockRestore();
+  });
 });

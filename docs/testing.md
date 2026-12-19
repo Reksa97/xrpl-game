@@ -13,16 +13,18 @@ Aina ajetaan:
 - `frontend/src/game/stats.test.ts` vertaa DNA-statsit Go-kaavaan, myös tyhjän DNA:n ja yhden heksan.
 - `frontend/src/errors.test.ts` lukee virhetekstin `Error`-oliosta, merkkijonosta, tyhjästä ja ei-merkkijonomuotoisesta `message`-kentästä.
 - `frontend/src/a11y/styles.test.ts` ja `frontend/src/test/contrast.test.ts` tarkistavat painikkeiden ja heksavärien kontrastin.
-- `frontend/src/components/EggShop.test.tsx` munakauppa, näppäimistö, ostoksen odotustila, tallennettu lompakko, yhdistämisen odotus, desimaalisaldo ja virheet.
-- `frontend/src/components/Pet.test.tsx` munat, kuoriutuminen, mintin jälkeinen merkintä, mintin uudelleenluvut, rahoituksen uudelleenyritys, tilivirhe ja haun virhe.
-- `frontend/src/components/Battle.test.tsx` taistelu, tasatulos, vähimmäis- ja enimmäispalkkio, tappio ja palkkion virhe.
+- `frontend/src/index.test.tsx` käynnistää sovelluksen `#root`-elementtiin ja hylkää puuttuvan juuren.
+- `frontend/src/components/EggShop.test.tsx` munakauppa, näppäimistö, ostoksen odotustila, tallennettu lompakko, yhdistämisen odotus, rahoituksen odotus, desimaalisaldo ja virheet.
+- `frontend/src/components/Pet.test.tsx` munat, kuoriutuminen, mintin jälkeinen merkintä, mintin uudelleenluvut, mintin varaluku, kuoriutumisen virhe, rahoituksen uudelleenyritys, tilivirhe ja haun virhe.
+- `frontend/src/components/Battle.test.tsx` taistelu, tasatulos, vähimmäis- ja enimmäispalkkio, tappio, palkkion virhe ja taistelun käynnistysvirhe.
 - `frontend/src/components/App.test.tsx` hyppylinkki, fokus ja yhteyden virhe.
-- `frontend/src/components/ConnectionStatus.test.tsx` proxyn tila, HTTP- ja XRPL-virhe, rikkoutunut JSON, uudelleenyritys, pingin päivitys, pingin XRPL-virhe, puuttuva palvelintieto, epäonnistunut ping ja irrotus kesken haun.
-- `frontend/src/xrpl-connection-test.test.tsx` yhteystestin taulu, XRPL-virhe, HTTP-virhe, rikkoutunut runko ja myöhäinen vastaus.
-- `frontend/tests/unit/xrpl-direct.test.js` lukee tilin ja NFT:t `fetch`-valella. Yksikään kutsu ei ole `submit`. Sama asiakas käytetään uudelleen, ja `server_info`-virhe sekä `actNotFound` hylätään.
-- `frontend/tests/unit/xrpl-direct-payments.test.js` kokoaa maksun, mintin, palkkion ja rahoituksen `fetch`-valella. Selain ei lähetä, ja viiveet ajetaan heti. Maksu ilman tulosrunkoa, HTTP-virhe, epäonnistunut ledger-askel, 30 XRP:n osto, puuttuva tiiviste, vajaa tallennettu lompakko, rahoituksen uudelleenyritys ja mintin ei-allekirjoitusvirhe kuuluvat samaan tiedostoon.
+- `frontend/src/components/ConnectionStatus.test.tsx` proxyn tila, HTTP- ja XRPL-virhe, rikkoutunut JSON, uudelleenyritys, pingin päivitys, pingin XRPL- ja JSON-virhe, abort, puuttuva palvelintieto, epäonnistunut ping ja irrotus kesken haun.
+- `frontend/src/xrpl-connection-test.test.tsx` yhteystestin taulu, XRPL-virhe, HTTP-virhe, rikkoutunut runko, merkkijonovirhe ja myöhäinen vastaus.
+- `frontend/tests/unit/xrpl-direct.test.js` lukee tilin ja NFT:t `fetch`-valella. Yksikään kutsu ei ole `submit`. Sama asiakas käytetään uudelleen, katkaisu yhdistää uudelleen, ja `server_info`-virhe sekä `actNotFound` hylätään.
+- `frontend/tests/unit/xrpl-direct-payments.test.js` kokoaa maksun, mintin, palkkion ja rahoituksen `fetch`-valella. Selain ei lähetä, ja viiveet ajetaan heti. Maksu ilman tulosrunkoa, HTTP-virhe, epäonnistunut ledger-askel, 30 XRP:n osto, puuttuva tiiviste, vajaa tallennettu lompakko, rahoituksen uudelleenyritys, vajaa varmistus ja mintin ei-allekirjoitusvirhe kuuluvat samaan tiedostoon.
 - `frontend/tests/unit/proxy-read.test.js` tarkistaa että metodi puuttuu, `account_info` ja `account_nfts` välittyvät vakoillun asiakkaan kautta, lukuvirhe palautetaan ilman lähetystä, `GET /` ei kutsu solmua, `null`-runko hylätään ennen solmua, ja `submit` ilman kenttiä hylätään ennen `xrplClient.submit`-kutsua.
 - `frontend/tests/unit/proxy-routes.test.js` kattaa `GET /test`, `ledger_accept`, lompakon välityksen, rahoitusreitin ja proxyn `submit`-haaran vakoillulla asiakkaalla. Tyhjä tililuku ei merkitse tiliä olemassa olevaksi eikä allekirjoita minttiä. Olemassa olevan tilin rahoituspyyntö säilyttää kutsujan summan.
+- `frontend/tests/unit/proxy-offline-guards.test.js` lukee täyden `GET /test`-vastauksen, mintin tyhjän tililuvun jälkeisen rahoituksen ja testnet-lipun suojat ilman verkkoa: allekirjoittamaton blob, kelvoton faucet-osoite ja paikallinen `wallet_generate`.
 - `frontend/tests/unit/fundAccount.test.js` ja `submitTransaction.test.js` korvaavat solmukutsut.
 - `frontend/tests/unit/signTransaction.test.js` allekirjoittaa paikallisesti muistissa. Se ei lähetä.
 - `frontend/tests/unit/xrplClient.test.js` ja `testnet-guard.test.js`.
@@ -41,7 +43,7 @@ Verkkoon menevät lohkot, ohitettuina kun `XRPL_TESTNET` ei ole `1`:
 
 ## SDK
 
-`cd sdk && npm test` ajaa `sdk/sdk.test.ts`. Jokainen tapaus rakentaa `CreatureCrafterSDK`-olion injektoidulla asiakkaalla. `submitAndWait` heittää, myös `buyEgg`- ja `mintNFT`-kutsussa, joka allekirjoitetaan vain muistissa. Oletushinta on 10 XRP ja mintin oletusliput tarkistetaan samasta kieltäytymisestä. Mukautettu mintin siirtomaksu ja liput jäävät valmisteltuun transaktioon. Kelvoton hinta ei päädy `submitAndWait`-kutsuun. `findBattle` käyttää `fetch`-valetoteutusta osoitteeseen `http://matchmaker.local`, lähettää osoitteen ja lemmikin tunnisteen, ja hylkää väärän muotoisen vastauksen, lukukelvottoman rungon, ei-äärellisen palkkion ja puuttuvan tilakoodin. Nollapalkkio kelpaa. `claimReward` ei yhdistä, myös nollalla. Puuttuva saldo, nollasaldo ja murto-osa tarkistetaan. Hana, joka heittää, ei lähetä. Yhteyden avausvirhe ei lähetä. Katkaisu ilman yhteyttä ei kutsu asiakasta. Tuntematon verkkonimi heittää ennen asiakkaan luontia. `mainnet`-nimi injektoidulla asiakkaalla ei avaa yhteyttä.
+`cd sdk && npm test` ajaa `sdk/sdk.test.ts`. Jokainen tapaus rakentaa `CreatureCrafterSDK`-olion injektoidulla asiakkaalla. `submitAndWait` heittää, myös `buyEgg`- ja `mintNFT`-kutsussa, joka allekirjoitetaan vain muistissa. Oletushinta on 10 XRP ja mintin oletusliput tarkistetaan samasta kieltäytymisestä. Mukautettu mintin siirtomaksu ja liput jäävät valmisteltuun transaktioon. Kelvoton hinta ei päädy `submitAndWait`-kutsuun. `findBattle` käyttää `fetch`-valetoteutusta osoitteeseen `http://matchmaker.local`, lähettää osoitteen ja lemmikin tunnisteen, ja hylkää väärän muotoisen vastauksen, lukukelvottoman rungon, ei-äärellisen palkkion ja puuttuvan tilakoodin. Nollapalkkio kelpaa. Onnistunut `buyEgg` ja `mintNFT` palauttavat valetun ledger-tuloksen, kun `submitAndWait` ei heitä. `claimReward` ei yhdistä, myös nollalla. Puuttuva saldo, nollasaldo ja murto-osa tarkistetaan. Hana, joka heittää, ei lähetä. Yhteyden avausvirhe ei lähetä. Katkaisu ilman yhteyttä ei kutsu asiakasta. Tuntematon verkkonimi heittää ennen asiakkaan luontia. `mainnet`-nimi injektoidulla asiakkaalla ei avaa yhteyttä.
 
 `npm run lint` on `tsc --noEmit`.
 
@@ -49,7 +51,7 @@ Verkkoon menevät lohkot, ohitettuina kun `XRPL_TESTNET` ei ole `1`:
 
 `cd backend && go test ./...` kattaa:
 
-- `internal/game` DNA-statsit ja taistelukierrokset, ilman satunnaislähteen verkkoa (`arena_test.go` antaa oman `intn`-funktion). Tyhjä DNA täytetään nollilla. Tasan 32 merkin DNA säilyy. Nopeuden ja älykkyyden kokonaisjako tarkistetaan.
+- `internal/game` DNA-statsit ja taistelukierrokset, ilman satunnaislähteen verkkoa (`arena_test.go` antaa oman `intn`-funktion). Tyhjä DNA täytetään nollilla. Tasan 32 merkin DNA säilyy. Virheelliset DNA-merkit lasketaan nolliksi. Nopeuden ja älykkyyden kokonaisjako tarkistetaan. Haastaja voi hävitä kierroskatolla.
 - `internal/xrplclient` varmistaa että `New` ei palauta asiakasta.
 - `cmd/oracle` ja `cmd/matchmaker` käyttävät `httptest`-kutsua. Mint-testi odottaa onnistumista ilman lähetystä, myös tyhjällä objektilla ja JSON-`null`-arvolla. Tyhjä runko ja taulukko hylätään. Hatch-testi hylkää rikkinäisen JSONin, tyhjän rungon ja taulukon, ja muuten odottaa 32 heksmerkkiä ja simuloitua tiivistettä, myös tyhjällä objektilla ja `null`-arvolla. Match-testi odottaa palkkiota 10 myös tyhjällä objektilla ja `null`-arvolla, hylkää tyhjän rungon, ja molemmat arvontatulokset esiintyvät. Väärä HTTP-metodi saa 404:n. Areenan testi tarkistaa osuman alarajan, kierroskaton voiton, julkisen `Battle`-tuloksen muodon ja tyhjät osoittimet.
 

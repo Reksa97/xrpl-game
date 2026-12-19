@@ -237,4 +237,16 @@ describe("Egg shop", () => {
     await click;
     expect(await screen.findByText(/25\.00 XRP/)).toBeInTheDocument();
   });
+
+  it("shows the funding label while the mocked fund call is still open", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    xrplMock.getAccountInfo.mockRejectedValue(new Error("Account not found"));
+    xrplMock.fundAccount.mockImplementation(() => new Promise(() => {}));
+    const user = userEvent.setup();
+    renderShop();
+
+    await user.click(await screen.findByRole("button", { name: "Fund with 25 XRP" }));
+    expect(await screen.findByText(/Funding\.\.\./)).toBeInTheDocument();
+    expect(xrplMock.fundAccount).toHaveBeenCalledWith(testWallet.address, "25");
+  });
 });

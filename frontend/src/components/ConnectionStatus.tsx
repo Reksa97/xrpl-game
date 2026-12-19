@@ -40,7 +40,7 @@ async function readProxy(signal: AbortSignal, failureName: "Proxy" | "Ping"): Pr
   try {
     payload = (await response.json()) as ProxyPayload;
   } catch (err) {
-    throw new Error(`Proxy error: ${errorText(err, "invalid JSON")}`);
+    throw new Error(`${failureName} error: ${errorText(err, "invalid JSON")}`);
   }
 
   if (payload.error) {

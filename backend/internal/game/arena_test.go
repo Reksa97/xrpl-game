@@ -139,6 +139,16 @@ func TestBattlePublicResultIsWellFormed(t *testing.T) {
 	}
 }
 
+func TestBattleChallengerCanLoseOnTheRoundCap(t *testing.T) {
+	result := battle(pet("a", 1, 0, 40, 0), pet("b", 1, 0, 0, 100), zeroIntn)
+	if result.Victory || result.Rounds != 20 || result.Winner.ID != "b" || result.Loser.ID != "a" {
+		t.Fatalf("result = %+v", result)
+	}
+	if result.Reward != 10 {
+		t.Fatalf("reward = %d, want 10", result.Reward)
+	}
+}
+
 func TestBattleRejectsNilPets(t *testing.T) {
 	result := battle(nil, pet("b", 1, 0, 0, 0), zeroIntn)
 	if result.Winner != nil || result.Loser != nil || result.Victory || result.Rounds != 0 {

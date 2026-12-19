@@ -466,4 +466,44 @@ describe("CreatureCrafterSDK with a mocked ledger", () => {
     expect(fake.calls.connect).toBe(0);
     expect(fake.calls.submit).toBe(0);
   });
+
+  it("returns a mocked ledger result after a local buy or mint signature", async () => {
+    const submitted: string[] = [];
+    const sdk = new CreatureCrafterSDK("testnet", {
+      isConnected: () => true,
+      connect: async () => {},
+      disconnect: async () => {},
+      fundWallet: async () => ({ wallet: Wallet.generate() }),
+      autofill: async (tx) => tx,
+      submitAndWait: async (blob) => {
+        submitted.push(blob);
+        return { result: { engine_result: "tesSUCCESS", hash: `mock-${submitted.length}` } };
+      },
+      request: async () => ({ result: {} }),
+    });
+    const wallet = Wallet.generate();
+
+    await expect(sdk.buyEgg(wallet, wallet.address, "3")).resolves.toEqual({
+      result: { engine_result: "tesSUCCESS", hash: "mock-1" },
+    });
+    await expect(sdk.mintNFT(wallet, "egg")).resolves.toEqual({
+      result: { engine_result: "tesSUCCESS", hash: "mock-2" },
+    });
+    expect(submitted).toHaveLength(2);
+    expect(submitted.every((blob) => /^[0-9A-Fa-f]+$/.test(blob))).toBe(true);
+  });
+
+  it("encodes a multi-byte character and lists NFTs after a refused connect retry", async () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    expect(sdk.stringToHex("€")).toBe("20AC");
+
+    const closed = new CreatureCrafterSDK("testnet", {
+      ...ledger().client,
+      isConnected: () => false,
+      connect: async () => {
+        throw new Error("socket closed");
+      },
+    });
+    await expect(closed.getOwnedNFTs("rTest")).rejects.toThrow("socket closed");
+  });
 });

@@ -862,4 +862,124 @@ describe('XRPL client payments stay on the mocked proxy', () => {
     });
     await expect(claimReward(wallet, '4')).rejects.toThrow('Payment failed: unfunded');
   });
+
+  it('keeps funding successful when ledger advance or verification is incomplete', async () => {
+    flushDelays();
+    connected({
+      fund: () => jsonResponse({ success: true }),
+      account_info: () => jsonResponse({ result: {} }),
+      ledger_accept: () => {
+        throw new Error('ledger busy');
+      },
+    });
+    await expect(fundAccount('rDest', '3')).resolves.toMatchObject({
+      success: true,
+      address: 'rDest',
+      amount: '3',
+    });
+
+    resetClientForTests();
+    let funds = 0;
+    connected({
+      fund: () => {
+        funds += 1;
+        if (funds === 1) {
+          return jsonResponse({ error: 'busy' }, 500);
+        }
+        return jsonResponse({ success: true, result: { engine_result: 'tesSUCCESS' } });
+      },
+      account_info: () => jsonResponse({ result: {} }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest', '3')).resolves.toMatchObject({
+      success: true,
+      note: 'Used direct API funding method',
+    });
+
+    resetClientForTests();
+    funds = 0;
+    connected({
+      fund: () => {
+        funds += 1;
+        if (funds === 1) {
+          return jsonResponse({ error: 'busy' }, 500);
+        }
+        return jsonResponse({ success: true });
+      },
+      account_info: () => {
+        throw new Error('verify down');
+      },
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest', '3')).resolves.toMatchObject({
+      success: true,
+      note: 'Used direct API funding method',
+    });
+  });
+
+  it('uses the default funding amount and rethrows a failed egg purchase', async () => {
+    flushDelays();
+    const calls = connected({
+      fund: (call) => {
+        expect(call.body).toEqual({ address: 'rDest', amount: '25' });
+        return jsonResponse({ success: true });
+      },
+      account_info: () => jsonResponse({
+        result: { account_data: { Balance: '25000000' } },
+      }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest')).resolves.toMatchObject({
+      success: true,
+      amount: '25',
+    });
+    expect(calls.some((call) => call.body?.method === 'submit')).toBe(false);
+
+    resetClientForTests();
+    connected({
+      account_info: () => jsonResponse({
+        result: { account_data: { Account: wallet.address, Balance: '1' } },
+      }),
+      submit: () => jsonResponse({
+        result: { engine_result: 'tecUNFUNDED_PAYMENT', engine_result_message: 'unfunded' },
+      }),
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(buyEgg(wallet, '5')).rejects.toThrow('Payment failed: unfunded');
+  });
+
+  it('keeps a mint when ledger advance throws and rejects a wallet without a seed', async () => {
+    flushDelays();
+    connected({
+      account_info: () => jsonResponse({
+        result: { account_data: { Account: GENESIS_ADDRESS, Balance: '1' } },
+      }),
+      submit: () => jsonResponse({
+        result: { engine_result: 'tesSUCCESS', tx_hash: 'MINTHASH' },
+      }),
+      ledger_accept: () => {
+        throw new Error('ledger busy');
+      },
+      account_nfts: () => jsonResponse({
+        result: { account_nfts: [{ NFTokenID: 'token-9' }] },
+      }),
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(mintNFT(wallet, 'ab')).resolves.toMatchObject({
+      verified: true,
+      tx_hash: 'MINTHASH',
+      nft_count: 1,
+    });
+
+    vi.stubGlobal('localStorage', memoryStorage());
+    const generate = vi.spyOn(Wallet, 'generate').mockReturnValue({
+      address: 'rNoSeed',
+    });
+    await expect(createTestWallet()).rejects.toThrow('Wallet generation did not return a seed');
+    generate.mockRestore();
+  });
 });

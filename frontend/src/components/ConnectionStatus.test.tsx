@@ -324,4 +324,92 @@ describe("Connection status", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("XRPL error: slowDown");
     expect(screen.getByRole("status")).toHaveTextContent(/disconnected/i);
   });
+
+  it("ignores an abort, a ping JSON error, and a reconnect that lands after unmount", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: { signal?: AbortSignal }) => {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        });
+      }),
+    );
+    const aborted = render(<ConnectionStatus />);
+    aborted.unmount();
+    await Promise.resolve();
+    expect(screen.queryByText(/disconnected/i)).not.toBeInTheDocument();
+
+    const callbacks: Array<() => void> = [];
+    vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler) => {
+      if (typeof handler === "function") {
+        callbacks.push(() => {
+          handler();
+        });
+      }
+      return 1;
+    }) as typeof window.setInterval);
+
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              result: { info: { server_state: "full", complete_ledgers: "1-2" } },
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new Error("not json");
+          },
+        };
+      }),
+    );
+    const ping = render(<ConnectionStatus />);
+    expect(await screen.findByText(/Server: full/)).toBeInTheDocument();
+    callbacks[callbacks.length - 1]();
+    expect(await screen.findByRole("status")).toHaveTextContent("Ping error: not json");
+    ping.unmount();
+
+    const timers: Array<() => void> = [];
+    const realTimeout = window.setTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (timeout === 5000 && typeof handler === "function") {
+        timers.push(() => {
+          handler();
+        });
+        return 1;
+      }
+      return realTimeout(handler, timeout, ...args);
+    }) as typeof window.setTimeout);
+
+    let fetches = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        fetches += 1;
+        throw new Error("Proxy down");
+      }),
+    );
+    const reconnect = render(<ConnectionStatus />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Proxy down");
+    expect(timers.length).toBeGreaterThan(0);
+    reconnect.unmount();
+    timers[timers.length - 1]();
+    await Promise.resolve();
+    expect(fetches).toBe(1);
+  });
 });

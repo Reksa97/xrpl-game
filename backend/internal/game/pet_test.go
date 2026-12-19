@@ -91,3 +91,22 @@ func TestGenerateRandomDNA(t *testing.T) {
 		}
 	}
 }
+
+func TestNewPetFromDNATreatsInvalidNibblesAsZero(t *testing.T) {
+	pet := NewPetFromDNA("pet-x", "gg000000zzzzzzzz!!!!!!!!ffffffff", "owner", "nft-x")
+	if pet.Stats.Strength != 1 {
+		t.Fatalf("strength = %d, want 1", pet.Stats.Strength)
+	}
+	if pet.Stats.Speed != 1 || pet.Stats.Intelligence != 1 {
+		t.Fatalf("stats = %+v", pet.Stats)
+	}
+	if pet.Stats.Endurance != 100 {
+		t.Fatalf("endurance = %d, want 100", pet.Stats.Endurance)
+	}
+}
+
+func TestHexToStatAveragesMixedNibbles(t *testing.T) {
+	if got := hexToStat("0f0f0f0f"); got != 50 {
+		t.Fatalf("hexToStat mixed = %d, want 50", got)
+	}
+}

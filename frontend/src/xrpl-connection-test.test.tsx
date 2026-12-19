@@ -110,4 +110,33 @@ describe("XRPL connection test", () => {
     await Promise.resolve();
     expect(screen.queryByText("Connection successful")).not.toBeInTheDocument();
   });
+
+  it("reports a thrown string and ignores a late failure after unmount", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw "proxy offline";
+      }),
+    );
+    const shown = render(<XrplConnectionTest />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("proxy offline");
+    shown.unmount();
+
+    let fail: (reason: unknown) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = reject;
+          }),
+      ),
+    );
+    const hidden = render(<XrplConnectionTest />);
+    hidden.unmount();
+    fail(new Error("late"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
