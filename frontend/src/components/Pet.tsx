@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import type { Wallet } from '../xrpl-direct';
+import type { MintNFTResult, OwnedNFT, Wallet } from '../xrpl-direct';
 import { getOwnedNFTs, mintNFT } from '../xrpl-direct';
 import { petStatsFromDna, type PetStats } from '../game/stats';
 import { alertStyle, buttonStyle, colors, statusStyle } from '../a11y/styles';
@@ -57,12 +57,7 @@ interface HatchedPet {
   stats: PetStats;
 }
 
-interface NFT {
-  NFTokenID: string;
-  URI?: string;
-  Issuer?: string;
-  SerialNumber?: number;
-  Flags?: number;
+interface NFT extends OwnedNFT {
   isNew?: boolean; // Flag for newly minted NFTs
 }
 
@@ -73,6 +68,20 @@ interface MintOutcome {
   tx_hash?: string;
   result?: { engine_result?: string };
   error?: string;
+}
+
+function mintOutcome(result: MintNFTResult): MintOutcome {
+  const engineResult =
+    result.result && typeof result.result === "object" && "engine_result" in result.result
+      ? (result.result as { engine_result?: unknown }).engine_result
+      : undefined;
+  return {
+    verified: result.verified,
+    nfts: result.nfts,
+    nft_count: result.nft_count,
+    tx_hash: result.tx_hash,
+    result: typeof engineResult === "string" ? { engine_result: engineResult } : undefined,
+  };
 }
 
 export default function Pet({ wallet }: PetProps) {
@@ -227,7 +236,7 @@ export default function Pet({ wallet }: PetProps) {
       
       let result: MintOutcome | undefined;
       try {
-        result = await mintNFT(wallet, eggUri);
+        result = mintOutcome(await mintNFT(wallet, eggUri));
         console.log("Mint result:", result);
         
         if (result && result.verified) {

@@ -124,3 +124,24 @@ func TestHatchReturnsDNA(t *testing.T) {
 		t.Fatalf("tx hash = %q", body.TxHash)
 	}
 }
+
+func TestHatchRejectsAnEmptyBodyAnArrayAndTheWrongMethod(t *testing.T) {
+	for _, body := range []string{"", "[]"} {
+		rec := post("/hatch", body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("body %q status = %d, want 400", body, rec.Code)
+		}
+	}
+
+	rec := post("/hatch", "null")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("null status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/hatch", nil)
+	wrong := httptest.NewRecorder()
+	newEngine().ServeHTTP(wrong, req)
+	if wrong.Code != http.StatusNotFound {
+		t.Fatalf("get status = %d", wrong.Code)
+	}
+}

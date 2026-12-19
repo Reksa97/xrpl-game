@@ -148,4 +148,8 @@ func TestBattleRejectsNilPets(t *testing.T) {
 	if result.Winner != nil || result.Rounds != 0 {
 		t.Fatalf("nil opponent = %+v", result)
 	}
+	result = Battle(nil, nil)
+	if result.Winner != nil || result.Loser != nil || result.Rounds != 0 || result.Reward != 0 {
+		t.Fatalf("nil public battle = %+v", result)
+	}
 }

@@ -119,4 +119,49 @@ describe('XRPL proxy read routes', () => {
     expect(response.status).toBe(400);
     expect(submit).not.toHaveBeenCalled();
   });
+
+  it('reads account_info and a generic method without submitting', async () => {
+    const spy = vi.spyOn(xrplClient, 'request').mockImplementation(async (method) => {
+      if (method === 'account_info') {
+        return { result: { account_data: { Account: 'rTestAddress111111111111111111111', Balance: '9' } } };
+      }
+      return { result: { info: { server_state: 'full' } } };
+    });
+
+    const account = await request.post('/api/xrpl-proxy').send({
+      method: 'account_info',
+      params: [{ account: 'rTestAddress111111111111111111111' }]
+    });
+    expect(account.status).toBe(200);
+    expect(account.body.result.account_data.Balance).toBe('9');
+
+    const info = await request.post('/api/xrpl-proxy').send({
+      method: 'server_info'
+    });
+    expect(info.status).toBe(200);
+    expect(info.body.result.info.server_state).toBe('full');
+    expect(spy.mock.calls.some((call) => call[0] === 'submit')).toBe(false);
+  });
+
+  it('maps a generic NFT read failure without calling it a missing account', async () => {
+    vi.spyOn(xrplClient, 'request').mockRejectedValue(new Error('node timeout'));
+    const response = await request.post('/api/xrpl-proxy').send({
+      method: 'account_nfts',
+      params: [{ account: 'rTestAddress111111111111111111111' }]
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.result.error).toBe('nftCallFailed');
+    expect(response.body.result.error_message).toContain('node timeout');
+  });
+
+  it('rejects submit when only the secret is missing', async () => {
+    const submit = vi.spyOn(xrplClient, 'submit');
+    const response = await request.post('/api/xrpl-proxy').send({
+      method: 'submit',
+      params: [{ tx_json: { TransactionType: 'Payment' } }]
+    });
+    expect(response.status).toBe(400);
+    expect(response.body.error_message).toContain('secret');
+    expect(submit).not.toHaveBeenCalled();
+  });
 });

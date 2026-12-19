@@ -213,4 +213,28 @@ describe("Egg shop", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Unknown error");
     expect(xrplMock.buyEgg).toHaveBeenCalledWith(testWallet, "10");
   });
+
+  it("restores a stored wallet and shows the connecting label", async () => {
+    xrplMock.loadStoredWallet.mockResolvedValue(testWallet);
+    renderShop();
+    expect(await screen.findByText(/25\.00 XRP/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect Test Wallet" })).not.toBeInTheDocument();
+    cleanup();
+
+    let release: (value: typeof testWallet) => void = () => {};
+    xrplMock.loadStoredWallet.mockResolvedValue(null);
+    xrplMock.createTestWallet.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    renderShop();
+    const click = user.click(await screen.findByRole("button", { name: "Connect Test Wallet" }));
+    expect(await screen.findByRole("button", { name: "Connecting..." })).toBeDisabled();
+    release(testWallet);
+    await click;
+    expect(await screen.findByText(/25\.00 XRP/)).toBeInTheDocument();
+  });
 });

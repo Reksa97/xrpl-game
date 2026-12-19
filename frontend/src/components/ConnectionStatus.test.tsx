@@ -261,4 +261,67 @@ describe("Connection status", () => {
     expect(await screen.findByText(/Ledgers: 9-10/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/connected/i);
   });
+
+  it("shows the connecting label and a ping body error", async () => {
+    let release: () => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            release = () => {
+              resolve({
+                ok: true,
+                status: 200,
+                json: async () => ({
+                  result: { info: { server_state: "full", complete_ledgers: "1-2" } },
+                }),
+              });
+            };
+          }),
+      ),
+    );
+    const { unmount } = render(<ConnectionStatus />);
+    expect(screen.getByRole("status")).toHaveTextContent(/connecting/i);
+    release();
+    expect(await screen.findByText(/Server: full/)).toBeInTheDocument();
+    unmount();
+
+    const callbacks: Array<() => void> = [];
+    vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler) => {
+      if (typeof handler === "function") {
+        callbacks.push(() => {
+          handler();
+        });
+      }
+      return 1;
+    }) as typeof window.setInterval);
+
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              result: { info: { server_state: "full", complete_ledgers: "1-2" } },
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ error: "slowDown" }),
+        };
+      }),
+    );
+    render(<ConnectionStatus />);
+    expect(await screen.findByText(/Server: full/)).toBeInTheDocument();
+    callbacks[callbacks.length - 1]();
+    expect(await screen.findByRole("status")).toHaveTextContent("XRPL error: slowDown");
+    expect(screen.getByRole("status")).toHaveTextContent(/disconnected/i);
+  });
 });

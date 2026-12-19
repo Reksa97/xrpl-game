@@ -388,4 +388,82 @@ describe("CreatureCrafterSDK with a mocked ledger", () => {
     await sdk.disconnect();
     expect(fake.calls.disconnect).toBe(1);
   });
+
+  it("does not disconnect a client that never connected", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+    await sdk.disconnect();
+    expect(fake.calls.disconnect).toBe(0);
+    expect(fake.calls.connect).toBe(0);
+  });
+
+  it("connects before a buy or mint and keeps custom mint flags local", async () => {
+    const prepared: Array<Record<string, unknown>> = [];
+    let connects = 0;
+    let submits = 0;
+    let connected = false;
+    const sdk = new CreatureCrafterSDK("testnet", {
+      isConnected: () => connected,
+      connect: async () => {
+        connects += 1;
+        connected = true;
+      },
+      disconnect: async () => {
+        connected = false;
+      },
+      fundWallet: async () => ({ wallet: Wallet.generate() }),
+      autofill: async (tx) => {
+        prepared.push({ ...tx });
+        return tx;
+      },
+      submitAndWait: async () => {
+        submits += 1;
+        throw new Error("refusing to submit");
+      },
+      request: async () => ({ result: {} }),
+    });
+    const wallet = Wallet.generate();
+
+    await expect(sdk.buyEgg(wallet, wallet.address, "2")).rejects.toThrow("refusing to submit");
+    await expect(sdk.mintNFT(wallet, "ab", 250, 1)).rejects.toThrow("refusing to submit");
+
+    expect(connects).toBe(1);
+    expect(submits).toBe(2);
+    expect(prepared[0]).toMatchObject({
+      TransactionType: "Payment",
+      Amount: "2000000",
+    });
+    expect(prepared[1]).toMatchObject({
+      TransactionType: "NFTokenMint",
+      URI: "6162",
+      Flags: 1,
+      TransferFee: 250,
+    });
+  });
+
+  it("posts the battle identity and keeps a zero claim local", async () => {
+    const fake = ledger();
+    const sdk = new CreatureCrafterSDK("testnet", fake.client);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ victory: true, reward: 10, extra: true }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      sdk.findBattle("rBuyer", "pet-9", "http://matchmaker.local")
+    ).resolves.toEqual({ victory: true, reward: 10, extra: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://matchmaker.local/match",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ address: "rBuyer", pet_id: "pet-9" }),
+      })
+    );
+
+    const wallet = Wallet.generate();
+    await expect(sdk.claimReward(wallet, 0)).resolves.toEqual({ claimed: true, amount: 0 });
+    expect(fake.calls.connect).toBe(0);
+    expect(fake.calls.submit).toBe(0);
+  });
 });

@@ -54,7 +54,7 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
-const ConnectionStatus: React.FC = () => {
+export default function ConnectionStatus() {
   const [status, setStatus] = useState<Status>("connecting");
   const [lastInfo, setLastInfo] = useState<LedgerInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -199,6 +199,4 @@ const ConnectionStatus: React.FC = () => {
       )}
     </section>
   );
-};
-
-export default ConnectionStatus;
+}

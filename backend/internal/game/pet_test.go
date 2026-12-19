@@ -56,6 +56,17 @@ func TestNewPetFromDNAPadsShortDNA(t *testing.T) {
 	}
 }
 
+func TestNewPetFromDNAKeepsExactLengthDNA(t *testing.T) {
+	dna := "ff000000ffffffff00000000ffffffff"
+	pet := NewPetFromDNA("pet-exact", dna, "owner", "nft-exact")
+	if pet.DNA != dna {
+		t.Fatalf("dna = %q", pet.DNA)
+	}
+	if pet.Stats != (Stats{Strength: 25, Speed: 100, Intelligence: 1, Endurance: 100}) {
+		t.Fatalf("stats = %+v", pet.Stats)
+	}
+}
+
 func TestNewPetFromDNAUsesFirst32Chars(t *testing.T) {
 	dna := "ffffffffffffffffffffffffffffffff" + "0000"
 	pet := NewPetFromDNA("pet-2", dna, "owner", "nft-2")

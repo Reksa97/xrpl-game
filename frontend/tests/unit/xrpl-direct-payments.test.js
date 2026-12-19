@@ -111,6 +111,15 @@ describe('XRPL client payments stay on the mocked proxy', () => {
 
     storage.setItem('xrpl_wallet', '{');
     await expect(loadStoredWallet()).resolves.toBeNull();
+
+    storage.setItem('xrpl_wallet', JSON.stringify({ address: 'rStored' }));
+    await expect(loadStoredWallet()).resolves.toBeNull();
+
+    storage.setItem('xrpl_wallet', JSON.stringify({ address: '', seed: 'stored-seed' }));
+    await expect(loadStoredWallet()).resolves.toBeNull();
+
+    storage.setItem('xrpl_wallet', JSON.stringify(['rStored', 'stored-seed']));
+    await expect(loadStoredWallet()).resolves.toBeNull();
   });
 
   it('keeps a generated wallet when funding cannot reach the proxy', async () => {
@@ -123,6 +132,34 @@ describe('XRPL client payments stay on the mocked proxy', () => {
     expect(created.seed.length).toBeGreaterThan(0);
     expect(JSON.parse(localStorage.getItem('xrpl_wallet')).address).toBe(created.address);
     expect(calls.map((call) => call.body.method)).toEqual(['server_info']);
+  });
+
+  it('keeps a generated wallet when localStorage cannot save it', async () => {
+    const storage = memoryStorage();
+    storage.setItem = () => {
+      throw new Error('quota');
+    };
+    vi.stubGlobal('localStorage', storage);
+    flushDelays();
+    installFetch((call) => {
+      if (call.url === FUND) {
+        return jsonResponse({ success: true });
+      }
+      if (call.body?.method === 'server_info') {
+        return jsonResponse({ result: { info: { server_state: 'full' } } });
+      }
+      if (call.body?.method === 'ledger_accept') {
+        return jsonResponse({ result: { status: 'success' } });
+      }
+      if (call.body?.method === 'account_info') {
+        return jsonResponse({ result: { account_data: { Balance: '25000000' } } });
+      }
+      throw new Error(`unexpected ${call.url} ${call.body?.method}`);
+    });
+
+    const created = await createTestWallet();
+    expect(created.address).toMatch(/^r/);
+    expect(created.seed.length).toBeGreaterThan(0);
   });
 
   it('adds troubleshooting text and still reads an unsynced server', async () => {
@@ -692,5 +729,137 @@ describe('XRPL client payments stay on the mocked proxy', () => {
     });
 
     await expect(getOwnedNFTs(wallet)).rejects.toThrow('needs to be funded');
+  });
+
+  it('asks for funding when the NFT account itself is missing', async () => {
+    installFetch((call) => {
+      if (call.body.method === 'server_info') {
+        return jsonResponse({ result: { info: { server_state: 'full' } } });
+      }
+      if (call.body.method === 'account_info') {
+        return jsonResponse({ result: {} });
+      }
+      throw new Error(`unexpected ${call.body.method}`);
+    });
+
+    await expect(getOwnedNFTs(wallet)).rejects.toThrow('Cannot fetch NFTs');
+    await expect(getOwnedNFTs(wallet)).rejects.toThrow('needs to be funded');
+  });
+
+  it('retries account verification after funding and still returns when both checks fail', async () => {
+    flushDelays();
+    let infos = 0;
+    const calls = connected({
+      fund: () => jsonResponse({ success: true }),
+      account_info: () => {
+        infos += 1;
+        if (infos === 1) {
+          return jsonResponse({ error: 'actNotFound', error_message: 'Account not found.' });
+        }
+        return jsonResponse({
+          result: { account_data: { Balance: '3000000' } },
+        });
+      },
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+
+    await expect(fundAccount('rDest', '3')).resolves.toMatchObject({
+      success: true,
+      address: 'rDest',
+      amount: '3',
+    });
+    expect(calls.filter((call) => call.body?.method === 'ledger_accept')).toHaveLength(2);
+    expect(calls.filter((call) => call.body?.method === 'account_info')).toHaveLength(2);
+    expect(calls.some((call) => call.body?.method === 'submit')).toBe(false);
+
+    resetClientForTests();
+    connected({
+      fund: () => jsonResponse({ success: true }),
+      account_info: () => jsonResponse({ error: 'actNotFound', error_message: 'Account not found.' }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest', '3')).resolves.toMatchObject({ success: true });
+  });
+
+  it('retries after a funding error body and fails when the retry also fails', async () => {
+    flushDelays();
+    let funds = 0;
+    connected({
+      fund: () => {
+        funds += 1;
+        if (funds === 1) {
+          return jsonResponse({ error: 'busy', error_message: 'faucet busy' });
+        }
+        return jsonResponse({ success: true, result: { engine_result: 'tesSUCCESS' } });
+      },
+      account_info: () => jsonResponse({ result: { account_data: { Balance: '1' } } }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest', '3')).resolves.toMatchObject({
+      success: true,
+      note: 'Used direct API funding method',
+    });
+    expect(funds).toBe(2);
+
+    resetClientForTests();
+    funds = 0;
+    connected({
+      fund: () => {
+        funds += 1;
+        return jsonResponse({ error: 'down' }, 500);
+      },
+      account_info: () => jsonResponse({ result: { account_data: { Balance: '1' } } }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest', '3')).rejects.toThrow('Funding API HTTP error 500');
+    expect(funds).toBe(2);
+
+    resetClientForTests();
+    connected({
+      fund: () => jsonResponse({ error: 'busy', error_message: 'faucet busy' }),
+      account_info: () => jsonResponse({ result: { account_data: { Balance: '1' } } }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+    await expect(fundAccount('rDest', '3')).rejects.toThrow('Alternative funding error: faucet busy');
+  });
+
+  it('does not pay when funding a missing source account fails', async () => {
+    flushDelays();
+    const calls = connected({
+      account_info: () => jsonResponse({ result: {} }),
+      fund: () => jsonResponse({ error: 'down' }, 500),
+      submit: () => {
+        throw new Error('submit should not be called');
+      },
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+    });
+
+    await expect(sendXRP(wallet, 'rDest', '1')).rejects.toThrow(/Funding API/);
+    expect(calls.some((call) => call.body?.method === 'submit')).toBe(false);
+  });
+
+  it('rethrows a mint error that is not a signing failure and a failed reward payment', async () => {
+    flushDelays();
+    connected({
+      submit: () => jsonResponse({ error: 'temBAD_FEE', error_message: 'fee too small' }),
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(mintNFT(wallet, 'ab')).rejects.toThrow('NFT minting failed: fee too small');
+
+    resetClientForTests();
+    connected({
+      account_info: () => jsonResponse({
+        result: { account_data: { Account: GENESIS_ADDRESS, Balance: '1' } },
+      }),
+      submit: () => jsonResponse({
+        result: { engine_result: 'tecUNFUNDED_PAYMENT', engine_result_message: 'unfunded' },
+      }),
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(claimReward(wallet, '4')).rejects.toThrow('Payment failed: unfunded');
   });
 });

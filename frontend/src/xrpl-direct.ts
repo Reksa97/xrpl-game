@@ -37,11 +37,82 @@ interface ProxyPayload {
   result?: ProxyResult;
 }
 
+export interface SubmitResult {
+  engine_result?: string;
+  engine_result_message?: string;
+  status?: string;
+  tx_hash?: string;
+  tx_json?: {
+    hash?: string;
+    Account?: string;
+    Amount?: string;
+    Destination?: string;
+    TransactionType?: string;
+  };
+}
+
+export interface FundAccountResult {
+  success: true;
+  address: string;
+  amount: string;
+  tx_result: unknown;
+  note?: string;
+}
+
+export interface BuyEggResult {
+  success: true;
+  eggId: string;
+  txid: string;
+  price: string;
+}
+
+export interface MintNFTResult {
+  result: unknown;
+  nfts: OwnedNFT[];
+  nft_count: number;
+  tx_hash: string;
+  verified: true;
+}
+
+export interface ClaimRewardResult {
+  success: true;
+  amount: string;
+  txid: string;
+}
+
+interface SubmitPayload {
+  error?: unknown;
+  error_message?: string;
+  result?: SubmitResult;
+}
+
+interface FundPayload {
+  error?: unknown;
+  error_message?: string;
+  result?: unknown;
+}
+
 function errorText(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
   return String(error);
+}
+
+function isWallet(value: unknown): value is Wallet {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as { address?: unknown; seed?: unknown };
+  return (
+    typeof record.address === "string" &&
+    record.address.length > 0 &&
+    typeof record.seed === "string"
+  );
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  return (await response.json()) as T;
 }
 
 // Helper function to get the proxy URL based on environment
@@ -89,7 +160,7 @@ class XrplClient {
         throw new Error(`HTTP error ${response.status}`);
       }
 
-      const data = await response.json();
+      const data = await readJson<ProxyPayload>(response);
       if (data.error) {
         throw new Error(`XRPL error: ${data.error}`);
       }
@@ -275,9 +346,13 @@ export async function loadStoredWallet(): Promise<Wallet | null> {
   try {
     const storedWallet = localStorage.getItem("xrpl_wallet");
     if (storedWallet) {
-      const wallet = JSON.parse(storedWallet) as Wallet;
-      console.log(`Loaded wallet from localStorage: ${wallet.address}`);
-      return wallet;
+      const parsed: unknown = JSON.parse(storedWallet);
+      if (!isWallet(parsed)) {
+        console.warn("Failed to load wallet from localStorage: stored value is not a wallet");
+        return null;
+      }
+      console.log(`Loaded wallet from localStorage: ${parsed.address}`);
+      return parsed;
     }
     return null;
   } catch (error) {
@@ -290,7 +365,7 @@ export async function loadStoredWallet(): Promise<Wallet | null> {
 export async function fundAccount(
   address: string,
   amountXRP: string = "25"
-): Promise<any> {
+): Promise<FundAccountResult> {
   try {
     console.log(
       `Requesting funding for account ${address} with ${amountXRP} XRP...`
@@ -326,7 +401,7 @@ export async function fundAccount(
         throw new Error(`Funding API error: ${response.status}`);
       }
 
-      const fundingResult = await response.json();
+      const fundingResult = await readJson<FundPayload>(response);
       console.log("Funding API response:", JSON.stringify(fundingResult));
 
       if (fundingResult.error) {
@@ -460,7 +535,7 @@ export async function fundAccount(
         throw new Error(`Funding API HTTP error ${response.status}`);
       }
 
-      const data = await response.json();
+      const data = await readJson<FundPayload>(response);
       console.log("Alternative funding response:", JSON.stringify(data));
 
       if (data.error) {
@@ -563,7 +638,7 @@ export async function sendXRP(
   wallet: Wallet,
   destinationAddress: string,
   amount: string
-): Promise<any> {
+): Promise<SubmitResult> {
   try {
     await getClient();
 
@@ -615,7 +690,7 @@ export async function sendXRP(
       throw new Error(`HTTP error ${response.status}`);
     }
 
-    const submitResponse = await response.json();
+    const submitResponse = await readJson<SubmitPayload>(response);
     console.log("Payment response:", submitResponse);
 
     if (submitResponse.error) {
@@ -646,7 +721,7 @@ export async function sendXRP(
             }),
           });
 
-          const ledgerResult = await ledgerResponse.json();
+          const ledgerResult = await readJson<ProxyPayload>(ledgerResponse);
 
           // If ledger_accept isn't supported, log the message
           if (ledgerResult.error === "unsupported_method") {
@@ -698,7 +773,7 @@ export async function sendXRP(
 }
 
 // Buy an egg
-export async function buyEgg(wallet: Wallet, priceXRP = "10"): Promise<any> {
+export async function buyEgg(wallet: Wallet, priceXRP = "10"): Promise<BuyEggResult> {
   // Use the shop address
   const eggShopAddress = "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe"; // Default egg shop address
 
@@ -818,7 +893,7 @@ function stringToHex(str: string): string {
 }
 
 // Mint NFT
-export async function mintNFT(wallet: Wallet, uri: string): Promise<any> {
+export async function mintNFT(wallet: Wallet, uri: string): Promise<MintNFTResult> {
   try {
     await getClient();
 
@@ -865,7 +940,7 @@ export async function mintNFT(wallet: Wallet, uri: string): Promise<any> {
         throw new Error(`HTTP error ${response.status}`);
       }
 
-      const proxySignedResult = await response.json();
+      const proxySignedResult = await readJson<SubmitPayload>(response);
       console.log("NFT minting response:", JSON.stringify(proxySignedResult));
 
       // Check if the proxy signing was successful
@@ -892,7 +967,7 @@ export async function mintNFT(wallet: Wallet, uri: string): Promise<any> {
           }),
         });
 
-        const ledgerResult = await ledgerResponse.json();
+        const ledgerResult = await readJson<ProxyPayload>(ledgerResponse);
 
         // If ledger_accept isn't supported, log the message
         if (ledgerResult.error === "unsupported_method") {
@@ -951,7 +1026,7 @@ export async function mintNFT(wallet: Wallet, uri: string): Promise<any> {
 }
 
 // Claim battle reward
-export async function claimReward(wallet: Wallet, amount = "5"): Promise<any> {
+export async function claimReward(wallet: Wallet, amount = "5"): Promise<ClaimRewardResult> {
   // Simulate claiming a reward by sending XRP from the master account
   const masterWallet = await getMasterWallet();
   try {

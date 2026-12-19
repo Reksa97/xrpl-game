@@ -16,6 +16,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestMatchRejectsAnEmptyBody(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/match", strings.NewReader(""))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	newEngine().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestMatchRejectsInvalidJSON(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/match", strings.NewReader("{"))
 	req.Header.Set("Content-Type", "application/json")

@@ -142,6 +142,15 @@ describe('Proxy routes with a mocked node', () => {
     expect(exists.body.already_exists).toBe(true);
     expect(exists.body.amount).toBe('25');
     expect(submit).not.toHaveBeenCalled();
+
+    const custom = await request.post('/api/fund-account').send({
+      address: 'rTest',
+      amount: '4'
+    });
+    expect(custom.status).toBe(200);
+    expect(custom.body.already_exists).toBe(true);
+    expect(custom.body.amount).toBe('4');
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it('does not treat a blank account lookup as an existing account', async () => {

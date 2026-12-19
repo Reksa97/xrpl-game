@@ -183,4 +183,19 @@ describe("Battle", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to claim reward");
     random.mockRestore();
   });
+
+  it("offers the maximum spark reward and replaces a previous result", async () => {
+    const user = userEvent.setup();
+    const random = vi.spyOn(Math, "random");
+    random.mockReturnValueOnce(0.99).mockReturnValueOnce(0.99).mockReturnValueOnce(0.1);
+    render(<Battle wallet={testWallet} />);
+
+    await user.click(screen.getByRole("button", { name: "Find Battle" }));
+    expect(await screen.findByRole("button", { name: "Claim 24 SPARK" }, { timeout: 3000 })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Find Battle" }));
+    expect(await screen.findByText("Defeat!", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Claim/ })).not.toBeInTheDocument();
+    random.mockRestore();
+  });
 });

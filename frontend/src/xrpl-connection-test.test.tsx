@@ -79,6 +79,13 @@ describe("XRPL connection test", () => {
     expect(screen.getByText("Connection failed")).toBeInTheDocument();
   });
 
+  it("reports an HTTP failure from the mocked proxy", async () => {
+    jsonFetch({ error: "down" }, 503);
+    render(<XrplConnectionTest />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Proxy error: HTTP 503");
+    expect(screen.getByText("Connection failed")).toBeInTheDocument();
+  });
+
   it("ignores a proxy response that arrives after the view is gone", async () => {
     let respond: (value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void = () => {};
     vi.stubGlobal(
