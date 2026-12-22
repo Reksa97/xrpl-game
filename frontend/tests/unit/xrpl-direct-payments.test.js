@@ -849,6 +849,59 @@ describe('XRPL client payments stay on the mocked proxy', () => {
     await expect(mintNFT(wallet, 'ab')).rejects.toThrow('NFT minting failed: fee too small');
 
     resetClientForTests();
+    const failedMint = connected({
+      submit: () => jsonResponse({
+        result: {
+          engine_result: 'tecFAILED',
+          engine_result_message: 'mint rejected',
+          tx_hash: 'BADHASH',
+        },
+      }),
+      ledger_accept: () => {
+        throw new Error('ledger_accept should not run after a failed mint');
+      },
+      account_nfts: () => {
+        throw new Error('account_nfts should not run after a failed mint');
+      },
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(mintNFT(wallet, 'ab')).rejects.toThrow('NFT minting failed: mint rejected');
+    expect(failedMint.some((call) => call.body?.method === 'ledger_accept')).toBe(false);
+    expect(failedMint.some((call) => call.body?.method === 'account_nfts')).toBe(false);
+
+    resetClientForTests();
+    connected({
+      submit: () => jsonResponse({ result: {} }),
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(mintNFT(wallet, 'ab')).rejects.toThrow('NFT minting failed: Unknown minting error');
+
+    resetClientForTests();
+    flushDelays();
+    connected({
+      account_info: () => jsonResponse({
+        result: { account_data: { Account: GENESIS_ADDRESS, Balance: '1' } },
+      }),
+      submit: () => jsonResponse({
+        result: { engine_result: 'terQUEUED', tx_hash: 'QUEUEHASH' },
+      }),
+      ledger_accept: () => jsonResponse({ result: { status: 'success' } }),
+      account_nfts: () => jsonResponse({ result: { account_nfts: [] } }),
+      fund: () => {
+        throw new Error('fund should not be called');
+      },
+    });
+    await expect(mintNFT(wallet, 'ab')).resolves.toMatchObject({
+      verified: false,
+      tx_hash: 'QUEUEHASH',
+      nft_count: 0,
+    });
+
+    resetClientForTests();
     connected({
       account_info: () => jsonResponse({
         result: { account_data: { Account: GENESIS_ADDRESS, Balance: '1' } },

@@ -71,7 +71,7 @@ export interface MintNFTResult {
   nfts: OwnedNFT[];
   nft_count: number;
   tx_hash: string;
-  verified: true;
+  verified: boolean;
 }
 
 export interface ClaimRewardResult {
@@ -952,6 +952,25 @@ export async function mintNFT(wallet: Wallet, uri: string): Promise<MintNFTResul
         );
       }
 
+      if (!proxySignedResult.result) {
+        throw new Error("Invalid NFT minting response");
+      }
+
+      const engineResult = proxySignedResult.result.engine_result || "";
+      const applied =
+        typeof engineResult === "string" && engineResult.startsWith("tes");
+      const queued =
+        typeof engineResult === "string" && engineResult.startsWith("ter");
+      if (!applied && !queued) {
+        throw new Error(
+          `NFT minting failed: ${
+            proxySignedResult.result.engine_result_message ||
+            engineResult ||
+            "Unknown minting error"
+          }`
+        );
+      }
+
       // In standalone mode, try to advance the ledger through the proxy
       // This should be handled by the server, but we'll try anyway
       try {
@@ -993,13 +1012,13 @@ export async function mintNFT(wallet: Wallet, uri: string): Promise<MintNFTResul
       const nfts = await getOwnedNFTs(masterWallet);
       console.log(`Found ${nfts.length} NFTs after minting`);
 
-      // Return success result with NFTs
+      // tes* means the mint is in the ledger. ter* is only queued.
       return {
         result: proxySignedResult.result,
         nfts,
         nft_count: nfts.length,
         tx_hash: proxySignedResult.result?.tx_hash || "proxy-signed",
-        verified: true,
+        verified: applied,
       };
     } catch (error) {
       const message = errorText(error);
