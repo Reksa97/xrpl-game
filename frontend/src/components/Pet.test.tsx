@@ -102,7 +102,8 @@ describe("Pet view", () => {
       testWallet,
       "ipfs://QmXExS4BMc1YrH6iWERyryFKXdve5YUFJf1oaYxLxdvGmZ",
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(/NFT minting result/i);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/NFT minting result/i)).not.toBeInTheDocument();
   });
 
   it("shows an empty collection", async () => {
@@ -364,7 +365,8 @@ describe("Pet view", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("mint refused");
       expect(screen.getByRole("button", { name: "Hatch egg ABCDEF01" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Hatch egg 12345678" })).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent(/NFT minting result/i);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.queryByText(/NFT minting result: Success/i)).not.toBeInTheDocument();
       unmount();
 
       xrplMock.mintNFT.mockResolvedValue({

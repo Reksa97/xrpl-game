@@ -104,7 +104,7 @@ describe('Proxy routes with a mocked node', () => {
     expect(wrapped.body.result.error).toBe('actNotFound');
   });
 
-  it('returns the node wallet when it is complete and the standalone wallet otherwise', async () => {
+  it('returns the node wallet when it is complete and refuses an invented account', async () => {
     const generated = Wallet.generate();
     vi.spyOn(xrplClient, 'request').mockResolvedValueOnce({
       result: {
@@ -119,13 +119,15 @@ describe('Proxy routes with a mocked node', () => {
 
     vi.spyOn(xrplClient, 'request').mockResolvedValueOnce({ result: {} });
     const incomplete = await request.post('/api/xrpl-proxy').send({ method: 'wallet_generate' });
-    expect(incomplete.body.result.account_id).toBe(GENESIS_ADDRESS);
-    expect(Wallet.fromSeed(incomplete.body.result.master_seed).address).toBe(GENESIS_ADDRESS);
+    expect(incomplete.status).toBe(502);
+    expect(incomplete.body.error).toBe('wallet_generate_failed');
+    expect(incomplete.body.result).toBeUndefined();
 
     vi.spyOn(xrplClient, 'request').mockRejectedValueOnce(new Error('no wallet'));
     const failed = await request.post('/api/xrpl-proxy').send({ method: 'wallet_generate' });
-    expect(failed.status).toBe(200);
-    expect(Wallet.fromSeed(failed.body.result.master_seed).address).toBe(GENESIS_ADDRESS);
+    expect(failed.status).toBe(502);
+    expect(failed.body.error).toBe('wallet_generate_failed');
+    expect(JSON.stringify(failed.body)).not.toContain('master_seed');
   });
 
   it('rejects funding without an address and skips funding when the account exists', async () => {

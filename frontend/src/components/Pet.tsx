@@ -340,12 +340,14 @@ export default function Pet({ wallet }: PetProps) {
         throw new Error("Failed to mint NFT");
       }
       setMintingStatus('');
-      setNotice(
-        `NFT minting result: ${result.result?.engine_result || 'Success'}. ` +
-        `You now have ${result.nft_count || result.nfts?.length || '?'} NFTs. ` +
-        `Transaction hash: ${result.tx_hash?.substring(0, 10) || 'unknown'}.`
-      );
-      if (!result.error) {
+      if (result.error) {
+        setNotice('');
+      } else {
+        setNotice(
+          `NFT minting result: ${result.result?.engine_result || 'Success'}. ` +
+          `You now have ${result.nft_count || result.nfts?.length || '?'} NFTs. ` +
+          `Transaction hash: ${result.tx_hash?.substring(0, 10) || 'unknown'}.`
+        );
         setActionError('');
       }
     } catch (err: unknown) {

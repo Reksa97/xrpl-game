@@ -484,29 +484,20 @@ app.post('/api/xrpl-proxy', async (req, res) => {
       try {
         const response = await xrplClient.request(method);
         
-        // If response doesn't have the expected structure, return master wallet
+        // A complete node response is forwarded unchanged. An incomplete one
+        // must not invent an account.
         if (!response.result?.account_id || !response.result?.master_seed) {
-          return res.json({
-            result: {
-              account_id: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
-              master_seed: 'snoPBrXtMeMyMHUVTgbuqAfg1SUTb',
-              master_seed_hex: '0BC43F6B2A8FAE33B43E4B1C6C96497D',
-              public_key: 'n9LRZXPh1XZaJr5kVpdciN76WCCcb5ZRwjvHywd4Vc4fxyfGEDJA',
-              public_key_hex: '0330E7FC9D56BB25D6893BA3F317AE5BCF33B3291BD63DB32654A313222F7FD020'
-            }
+          return res.status(502).json({
+            error: 'wallet_generate_failed',
+            error_message: 'Wallet generation did not return an account'
           });
         }
         
         return res.json(response);
       } catch (error) {
-        return res.json({
-          result: {
-            account_id: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
-            master_seed: 'snoPBrXtMeMyMHUVTgbuqAfg1SUTb',
-            master_seed_hex: '0BC43F6B2A8FAE33B43E4B1C6C96497D',
-            public_key: 'n9LRZXPh1XZaJr5kVpdciN76WCCcb5ZRwjvHywd4Vc4fxyfGEDJA',
-            public_key_hex: '0330E7FC9D56BB25D6893BA3F317AE5BCF33B3291BD63DB32654A313222F7FD020'
-          }
+        return res.status(502).json({
+          error: 'wallet_generate_failed',
+          error_message: 'Wallet generation failed'
         });
       }
     }

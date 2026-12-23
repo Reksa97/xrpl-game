@@ -41,7 +41,7 @@ Vite kuuntelee porttia 3002 (`frontend/vite.config.ts`). Dev-palvelin välittä�
 
 Kun `XRPL_TESTNET` ei ole `1`, `xrplClient` lähettää HTTP POST -pyynnön kovakoodattuun osoitteeseen (`frontend/server.js:18-19` ja `81-99`). Kun lippu on `1`, luku- ja submit-kutsut käyttävät julkista testnet-WebSocketia ja rahoitus käyttää julkista faucetia. Tämä dokumentti ei käske kytkeä lippua päälle.
 
-`wallet_generate` palauttaa testnet-lipulla uuden lompakon siemenen (`frontend/server.js:474-481`). Muulloin se välittää solmun vastauksen, jos siinä on tili ja siemen (`frontend/server.js:500`), ja muuten standalone-genesis-materiaalin (`frontend/server.js:487-510`).
+`wallet_generate` palauttaa testnet-lipulla uuden lompakon siemenen (`frontend/server.js:474-481`). Muulloin se välittää solmun vastauksen, jos siinä on tili ja siemen. Jos solmu ei palauta molempia kenttiä tai kutsu epäonnistuu, proxy vastaa HTTP 502 eikä kokoa tiliä paikallisesta materiaalista.
 
 ## SDK
 
