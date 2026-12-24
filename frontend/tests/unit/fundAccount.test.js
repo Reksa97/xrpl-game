@@ -93,6 +93,27 @@ describe('Account Funding', () => {
       .rejects.toThrow('Transaction failed');
   });
 
+  it('rejects a funding payment whose ledger result did not apply', async () => {
+    xrplClient.submit.mockResolvedValue({
+      result: {
+        engine_result: 'tecUNFUNDED_PAYMENT',
+        engine_result_message: 'Insufficient XRP balance to send.'
+      }
+    });
+
+    await expect(fundAccount(mockDestinationAddress, mockAmount))
+      .rejects.toThrow('Funding transaction failed: Insufficient XRP balance to send.');
+    expect(xrplClient.advanceLedger).not.toHaveBeenCalled();
+  });
+
+  it('rejects a funding payment with no ledger result', async () => {
+    xrplClient.submit.mockResolvedValue({ result: {} });
+
+    await expect(fundAccount(mockDestinationAddress, mockAmount))
+      .rejects.toThrow('Funding transaction failed: missing result');
+    expect(xrplClient.advanceLedger).not.toHaveBeenCalled();
+  });
+
   it('should handle verification failure gracefully', async () => {
     xrplClient.request.mockImplementation(async (method, params) => {
       if (params?.account === mockDestinationAddress) {

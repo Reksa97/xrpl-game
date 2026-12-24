@@ -136,6 +136,45 @@ describe("CreatureCrafterSDK with a mocked ledger", () => {
     );
   });
 
+  it("accepts the matchmaker spark field as the battle reward", async () => {
+    const sdk = new CreatureCrafterSDK("testnet", ledger().client);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ victory: true, spark: 10 }),
+      }))
+    );
+
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).resolves.toEqual({
+      victory: true,
+      reward: 10,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ victory: false, spark: 0 }),
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).resolves.toEqual({
+      victory: false,
+      reward: 0,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ victory: true, spark: Number.NaN }),
+      }))
+    );
+    await expect(sdk.findBattle("rTest", "pet-1", "http://matchmaker.local")).rejects.toThrow(
+      "Failed to find battle: invalid response"
+    );
+  });
+
   it("rejects a balance response that has no account data", async () => {
     const fake = ledger();
     fake.client.request = async () => ({ result: {} });

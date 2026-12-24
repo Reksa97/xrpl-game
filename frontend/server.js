@@ -319,6 +319,11 @@ async function fundAccount(destinationAddress, amountXRP = "25") {
     
     // Submit the funding transaction
     const result = await submitTransaction(txJson, masterSecret);
+    const engineResult = result?.result?.engine_result;
+    if (typeof engineResult !== 'string' || !engineResult.startsWith('tes')) {
+      const detail = result?.result?.engine_result_message || engineResult || 'missing result';
+      throw new Error(`Funding transaction failed: ${detail}`);
+    }
     
     // Advance the ledger explicitly (important for funding)
     try {

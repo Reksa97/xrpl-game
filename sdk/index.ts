@@ -68,12 +68,22 @@ function failureText(err: unknown): string {
   return "invalid response";
 }
 
-function isBattleResult(value: unknown): value is BattleResult {
+function readBattleResult(value: unknown): BattleResult | null {
   if (typeof value !== "object" || value === null) {
-    return false;
+    return null;
   }
-  const record = value as { victory?: unknown; reward?: unknown };
-  return typeof record.victory === "boolean" && typeof record.reward === "number" && Number.isFinite(record.reward);
+  const record = value as { victory?: unknown; reward?: unknown; spark?: unknown };
+  if (typeof record.victory !== "boolean") {
+    return null;
+  }
+  if (typeof record.reward === "number" && Number.isFinite(record.reward)) {
+    return value as BattleResult;
+  }
+  // The matchmaker returns the payout as spark, not reward.
+  if (typeof record.spark === "number" && Number.isFinite(record.spark)) {
+    return { victory: record.victory, reward: record.spark };
+  }
+  return null;
 }
 
 const networkURLs: Record<Network, string> = {
@@ -233,10 +243,11 @@ export class CreatureCrafterSDK {
     } catch (err) {
       throw new Error(`Failed to find battle: ${failureText(err)}`);
     }
-    if (!isBattleResult(body)) {
+    const parsed = readBattleResult(body);
+    if (!parsed) {
       throw new Error("Failed to find battle: invalid response");
     }
-    return body;
+    return parsed;
   }
 
   /**
