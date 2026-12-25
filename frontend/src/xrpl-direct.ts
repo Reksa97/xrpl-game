@@ -99,6 +99,18 @@ function errorText(error: unknown): string {
   return String(error);
 }
 
+// The proxy reports node failures as HTTP 200 with either a top-level error
+// or the same fields nested under result. Both shapes are a failed read.
+function proxyFailureText(data: ProxyPayload): string | null {
+  if (data.error) {
+    return String(data.error_message || data.error);
+  }
+  if (data.result?.error) {
+    return String(data.result.error_message || data.result.error);
+  }
+  return null;
+}
+
 function isWallet(value: unknown): value is Wallet {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -161,8 +173,9 @@ class XrplClient {
       }
 
       const data = await readJson<ProxyPayload>(response);
-      if (data.error) {
-        throw new Error(`XRPL error: ${data.error}`);
+      const failure = proxyFailureText(data);
+      if (failure) {
+        throw new Error(`XRPL error: ${failure}`);
       }
 
       console.log("Connection successful:", data);
@@ -223,9 +236,10 @@ class XrplClient {
       const data = (await response.json()) as ProxyPayload;
 
       // Check for error in the response
-      if (data.error) {
-        console.error(`XRPL error:`, data.error, data.error_message || "");
-        throw new Error(`XRPL error: ${data.error_message || data.error}`);
+      const failure = proxyFailureText(data);
+      if (failure) {
+        console.error(`XRPL error:`, failure);
+        throw new Error(`XRPL error: ${failure}`);
       }
 
       // Debug the successful response
@@ -876,6 +890,18 @@ export async function getOwnedNFTs(wallet: Wallet): Promise<OwnedNFT[]> {
     }
   } catch (error) {
     console.error("Error getting NFTs:", error);
+
+    const message = errorText(error);
+    if (
+      message &&
+      (message.includes("Account not found") ||
+        message.includes("actNotFound") ||
+        message.includes("needs to be funded"))
+    ) {
+      throw new Error(
+        `Cannot fetch NFTs: Account ${wallet.address} not found on the XRPL. It needs to be funded.`
+      );
+    }
 
     // We'll throw the error instead of silently returning an empty array
     throw error;

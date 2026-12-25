@@ -12,8 +12,11 @@ interface LedgerInfo {
 
 interface ProxyPayload {
   error?: unknown;
+  error_message?: string;
   result?: {
     info?: LedgerInfo;
+    error?: unknown;
+    error_message?: string;
   };
 }
 
@@ -44,7 +47,13 @@ async function readProxy(signal: AbortSignal, failureName: "Proxy" | "Ping"): Pr
   }
 
   if (payload.error) {
-    throw new Error(`XRPL error: ${errorText(payload.error)}`);
+    throw new Error(`XRPL error: ${errorText(payload.error_message || payload.error)}`);
+  }
+
+  if (payload.result?.error) {
+    throw new Error(
+      `XRPL error: ${errorText(payload.result.error_message || payload.result.error)}`,
+    );
   }
 
   return payload;

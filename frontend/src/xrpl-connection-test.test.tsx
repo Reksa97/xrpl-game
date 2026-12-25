@@ -79,6 +79,20 @@ describe("XRPL connection test", () => {
     expect(screen.getByText("Connection failed")).toBeInTheDocument();
   });
 
+  it("reports a node failure nested under the proxy result", async () => {
+    jsonFetch({
+      result: {
+        error: "methodCallFailed",
+        error_message: "Failed to process server_info request: node down",
+      },
+    });
+    render(<XrplConnectionTest />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "XRPL error: Failed to process server_info request: node down",
+    );
+    expect(screen.getByText("Connection failed")).toBeInTheDocument();
+  });
+
   it("reports an HTTP failure from the mocked proxy", async () => {
     jsonFetch({ error: "down" }, 503);
     render(<XrplConnectionTest />);

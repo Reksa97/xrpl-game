@@ -13,8 +13,11 @@ interface ServerInfo {
 
 interface ProxyPayload {
   error?: unknown;
+  error_message?: string;
   result?: {
     info?: ServerInfo;
+    error?: unknown;
+    error_message?: string;
   };
 }
 
@@ -56,7 +59,13 @@ export default function XrplConnectionTest() {
         }
 
         if (proxyData.error) {
-          throw new Error(`XRPL error: ${errorText(proxyData.error)}`);
+          throw new Error(`XRPL error: ${errorText(proxyData.error_message || proxyData.error)}`);
+        }
+
+        if (proxyData.result?.error) {
+          throw new Error(
+            `XRPL error: ${errorText(proxyData.result.error_message || proxyData.result.error)}`,
+          );
         }
 
         if (proxyData.result?.info) {

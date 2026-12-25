@@ -154,6 +154,55 @@ describe('XRPL proxy client', () => {
     await expect(loadStoredWallet()).resolves.toBeNull();
   });
 
+  it('rejects a node failure wrapped in the proxy result', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      result: {
+        error: 'methodCallFailed',
+        error_message: 'Failed to process server_info request: node down'
+      }
+    })));
+    await expect(getAccountInfo(wallet)).rejects.toThrow(
+      'Failed to connect to XRPL node via proxy: XRPL error: Failed to process server_info request: node down'
+    );
+
+    resetClientForTests();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: {
+          error: 'accountCallFailed',
+          error_message: 'Failed to get account info: node down'
+        }
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(getAccountInfo(wallet)).rejects.toThrow('XRPL error: Failed to get account info: node down');
+
+    resetClientForTests();
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: {
+          error: 'accountCallFailed',
+          error_message: 'Failed to get account info: Account not found.'
+        }
+      })));
+    await expect(getAccountInfo(wallet)).rejects.toThrow('needs to be funded');
+
+    resetClientForTests();
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: { account_data: { Account: wallet.address, Balance: '1' } }
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        result: {
+          error: 'nftCallFailed',
+          error_message: 'Failed to get NFTs: node timeout'
+        }
+      })));
+    await expect(getOwnedNFTs(wallet)).rejects.toThrow('XRPL error: Failed to get NFTs: node timeout');
+  });
+
   it('rethrows a non-error account failure and a top-level NFT actNotFound', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ result: { info: { server_state: 'full' } } }))
@@ -168,6 +217,6 @@ describe('XRPL proxy client', () => {
         result: { account_data: { Account: wallet.address, Balance: '1' } }
       }))
       .mockResolvedValueOnce(jsonResponse({ error: 'actNotFound' })));
-    await expect(getOwnedNFTs(wallet)).rejects.toThrow('XRPL error: actNotFound');
+    await expect(getOwnedNFTs(wallet)).rejects.toThrow('needs to be funded');
   });
 });

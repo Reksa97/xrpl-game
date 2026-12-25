@@ -201,6 +201,27 @@ describe("Connection status", () => {
     expect(screen.queryByText(/Server: full/)).not.toBeInTheDocument();
   });
 
+  it("treats a proxy result error as a failed connection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          result: {
+            error: "methodCallFailed",
+            error_message: "Failed to process server_info request: node down",
+          },
+        }),
+      })),
+    );
+    render(<ConnectionStatus />);
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("XRPL status: disconnected");
+    expect(status).toHaveTextContent("Failed to process server_info request: node down");
+  });
+
   it("stays connected when the payload has no ledger info", async () => {
     vi.stubGlobal(
       "fetch",
