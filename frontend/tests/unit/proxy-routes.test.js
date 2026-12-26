@@ -38,6 +38,30 @@ describe('Proxy routes with a mocked node', () => {
     expect(failed.body.error).toBe('connection_error');
     expect(failed.body.error_message).toContain('node down');
     expect(failed.body.xrpl_node).toContain('51234');
+
+    vi.spyOn(xrplClient, 'request').mockResolvedValueOnce({
+      result: {
+        error: 'noNetwork',
+        error_message: 'InsufficientNetworkMode',
+        status: 'error'
+      }
+    });
+    const nested = await request.get('/test');
+    expect(nested.status).toBe(500);
+    expect(nested.body.success).toBe(false);
+    expect(nested.body.error).toBe('connection_error');
+    expect(nested.body.error_message).toContain('InsufficientNetworkMode');
+    expect(nested.body.connection).toBeUndefined();
+
+    vi.spyOn(xrplClient, 'request').mockResolvedValueOnce({
+      error: 'unknownCmd',
+      error_message: 'Unknown method.'
+    });
+    const topLevel = await request.get('/test');
+    expect(topLevel.status).toBe(500);
+    expect(topLevel.body.success).toBe(false);
+    expect(topLevel.body.error).toBe('connection_error');
+    expect(topLevel.body.error_message).toContain('Unknown method.');
   });
 
   it('does not advance a ledger that is not standalone', async () => {

@@ -402,6 +402,22 @@ app.get('/test', async (req, res) => {
     const startTime = Date.now();
     const response = await xrplClient.request('server_info');
     const duration = Date.now() - startTime;
+
+    // XRPL JSON-RPC reports many node failures as HTTP 200 with an error
+    // either at the top level or nested under result. Those are not a live node.
+    const nodeError = response?.error || response?.result?.error;
+    if (nodeError) {
+      const detail =
+        response.error_message ||
+        response.result?.error_message ||
+        nodeError;
+      return res.status(500).json({
+        success: false,
+        error: 'connection_error',
+        error_message: `Failed to connect to XRPL node: ${detail}`,
+        xrpl_node: `http://${XRPL_NODE_HOST}:${XRPL_NODE_PORT}`
+      });
+    }
     
     const serverState = response.result?.info?.server_state || 'unknown';
     const completeLedgers = response.result?.info?.complete_ledgers || 'unknown';
